@@ -1,0 +1,677 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256Id(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwnerEmail() {
+      return isSignedIn() &&
+        request.auth.token.email == 'mima23om@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isOwnerEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidOwnerRegistry(data) {
+      return data.keys().hasAll(['ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['ownerUid', 'createdAt']) &&
+        isValidId(data.ownerUid) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidAdminAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role == 'owner' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidStudioSettings(data) {
+      return data.keys().hasAll([
+          'bakeryName', 'tagline', 'bankName', 'accountNumber', 'accountName',
+          'whatsappNumber', 'location', 'isBakeryOpen', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bakeryName', 'tagline', 'bankName', 'accountNumber', 'accountName',
+          'whatsappNumber', 'instagram', 'tiktok', 'facebook', 'twitter',
+          'email', 'location', 'deliveryAreas', 'isBakeryOpen', 'updatedAt'
+        ]) &&
+        data.bakeryName is string && data.bakeryName.size() >= 1 && data.bakeryName.size() <= 120 &&
+        data.tagline is string && data.tagline.size() <= 200 &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 120 &&
+        data.accountNumber is string && data.accountNumber.size() >= 1 && data.accountNumber.size() <= 40 &&
+        data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 140 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 1 && data.whatsappNumber.size() <= 40 &&
+        (!('instagram' in data) || (data.instagram is string && data.instagram.size() <= 100)) &&
+        (!('tiktok' in data) || (data.tiktok is string && data.tiktok.size() <= 100)) &&
+        (!('facebook' in data) || (data.facebook is string && data.facebook.size() <= 100)) &&
+        (!('twitter' in data) || (data.twitter is string && data.twitter.size() <= 100)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        data.location is string && data.location.size() <= 160 &&
+        (!('deliveryAreas' in data) || (data.deliveryAreas is string && data.deliveryAreas.size() <= 200)) &&
+        data.isBakeryOpen is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPublicStorefrontDoc(data, expectedKind) {
+      return data.keys().hasAll(['kind', 'updatedAt']) &&
+        data.keys().hasOnly(['kind', 'items', 'dataMap', 'updatedAt']) &&
+        data.kind == expectedKind &&
+        (
+          (expectedKind in ['reviews', 'blockedSlots'] &&
+            'items' in data &&
+            data.items is list &&
+            data.items.size() <= 200) ||
+          (expectedKind == 'catalog' &&
+            'dataMap' in data &&
+            data.dataMap is map)
+        ) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOwnerWorkspaceDoc(data, expectedOwnerUid) {
+      return data.keys().hasAll(['ownerUid', 'key', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'key', 'items', 'dataMap', 'updatedAt']) &&
+        data.ownerUid == expectedOwnerUid &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 64 &&
+        (!('items' in data) || (data.items is list && data.items.size() <= 250)) &&
+        (!('dataMap' in data) || data.dataMap is map) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderDocument(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'orderNumber', 'customerName', 'customerPhone',
+          'scheduledDate', 'status', 'orderCategory', 'total',
+          'specificationGenerated', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'customerUid', 'orderNumber', 'createdAt', 'customerName', 'customerPhone',
+          'customerEmail', 'customerSocial', 'customerSocialPlatform', 'eventType',
+          'fulfillmentMethod', 'deliveryAddress', 'scheduledDate', 'deliveryWindow',
+          'customTime', 'items', 'subtotal', 'deliveryFee', 'rushFee', 'total',
+          'status', 'isPriorityRush', 'isExpress24h', 'dispatchRiderPhone',
+          'dispatchChannelPreference', 'courierFeeNote', 'pickupCode', 'pickupCodeUsed',
+          'pickupVerifiedAt', 'jointWithOrderId', 'privateNotes',
+          'specification', 'specificationGenerated', 'invoiceGenerated',
+          'jointInvoiceGenerated', 'messages', 'paymentProofUrl', 'paymentConfirmedAt',
+          'orderCategory', 'paymentSchedule', 'reviewSubmitted', 'reviewId',
+          'timeRequestStatus', 'originalDeliveryWindow', 'originalCustomTime',
+          'originalRequestedTimeLabel', 'proposedTimeLabel', 'proposedAt',
+          'proposedChannel', 'confirmedTimeLabel', 'timeDecisionAt',
+          'timeDecisionHistory', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        (!('customerUid' in data) || isValidId(data.customerUid)) &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 64 &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+        data.customerPhone is string && data.customerPhone.size() <= 40 &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 200)) &&
+        (!('customerSocial' in data) || (data.customerSocial is string && data.customerSocial.size() <= 120)) &&
+        (!('customerSocialPlatform' in data) || (data.customerSocialPlatform is string && data.customerSocialPlatform.size() <= 40)) &&
+        (!('eventType' in data) || (data.eventType is string && data.eventType.size() <= 120)) &&
+        (!('fulfillmentMethod' in data) || data.fulfillmentMethod in ['delivery', 'pickup']) &&
+        (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 400)) &&
+        data.scheduledDate is string && data.scheduledDate.size() >= 1 && data.scheduledDate.size() <= 32 &&
+        (!('deliveryWindow' in data) || data.deliveryWindow in ['morning', 'midday', 'afternoon', 'evening', 'custom']) &&
+        (!('customTime' in data) || (data.customTime is string && data.customTime.size() <= 120)) &&
+        (!('timeRequestStatus' in data) || data.timeRequestStatus in ['pending', 'accepted', 'proposed', 'declined', 'client_declined']) &&
+        (!('originalDeliveryWindow' in data) || data.originalDeliveryWindow in ['morning', 'midday', 'afternoon', 'evening', 'custom']) &&
+        (!('originalCustomTime' in data) || (data.originalCustomTime is string && data.originalCustomTime.size() <= 120)) &&
+        (!('originalRequestedTimeLabel' in data) || (data.originalRequestedTimeLabel is string && data.originalRequestedTimeLabel.size() <= 120)) &&
+        (!('proposedTimeLabel' in data) || (data.proposedTimeLabel is string && data.proposedTimeLabel.size() <= 120)) &&
+        (!('proposedAt' in data) || (data.proposedAt is string && data.proposedAt.size() <= 64)) &&
+        (!('proposedChannel' in data) || data.proposedChannel in ['thread', 'whatsapp', 'social']) &&
+        (!('confirmedTimeLabel' in data) || (data.confirmedTimeLabel is string && data.confirmedTimeLabel.size() <= 120)) &&
+        (!('timeDecisionAt' in data) || (data.timeDecisionAt is string && data.timeDecisionAt.size() <= 64)) &&
+        (!('timeDecisionHistory' in data) || (data.timeDecisionHistory is list && data.timeDecisionHistory.size() <= 50 && (data.timeDecisionHistory.size() == 0 || data.timeDecisionHistory[0] is map))) &&
+        (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0)) &&
+        (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0)) &&
+        (!('rushFee' in data) || (data.rushFee is number && data.rushFee >= 0)) &&
+        data.status in [
+          'pending', 'negotiation', 'client_agreed', 'invoice_sent',
+          'payment_proof_received', 'payment_confirmed', 'in_production', 'completed', 'cancelled'
+        ] &&
+        data.orderCategory in ['custom_cake', 'baked_goods', 'joint'] &&
+        data.total is number && data.total >= 0 &&
+        (!('isPriorityRush' in data) || data.isPriorityRush is bool) &&
+        (!('isExpress24h' in data) || data.isExpress24h is bool) &&
+        (!('dispatchRiderPhone' in data) || (data.dispatchRiderPhone is string && data.dispatchRiderPhone.size() <= 40)) &&
+        (!('dispatchChannelPreference' in data) || data.dispatchChannelPreference in ['thread', 'whatsapp', 'social']) &&
+        (!('courierFeeNote' in data) || (data.courierFeeNote is string && data.courierFeeNote.size() <= 300)) &&
+        (!('pickupCode' in data) || (data.pickupCode is string && data.pickupCode.size() <= 40)) &&
+        (!('pickupCodeUsed' in data) || data.pickupCodeUsed is bool) &&
+        (!('pickupVerifiedAt' in data) || (data.pickupVerifiedAt is string && data.pickupVerifiedAt.size() <= 64)) &&
+        (!('jointWithOrderId' in data) || (data.jointWithOrderId is string && data.jointWithOrderId.size() <= 64)) &&
+        (!('privateNotes' in data) || (data.privateNotes is string && data.privateNotes.size() <= 1500)) &&
+        (!('specification' in data) || data.specification == null || data.specification is map) &&
+        data.specificationGenerated is bool &&
+        (!('invoiceGenerated' in data) || data.invoiceGenerated is bool) &&
+        (!('jointInvoiceGenerated' in data) || data.jointInvoiceGenerated is bool) &&
+        (!('paymentProofUrl' in data) || (data.paymentProofUrl is string && data.paymentProofUrl.size() <= 950000)) &&
+        (!('paymentConfirmedAt' in data) || (data.paymentConfirmedAt is string && data.paymentConfirmedAt.size() <= 64)) &&
+        (!('paymentSchedule' in data) || data.paymentSchedule == null || data.paymentSchedule is map) &&
+        (!('reviewSubmitted' in data) || data.reviewSubmitted is bool) &&
+        (!('reviewId' in data) || (data.reviewId is string && data.reviewId.size() <= 128)) &&
+        (!('items' in data) || (data.items is list && data.items.size() <= 100 && (data.items.size() == 0 || data.items[0] is map))) &&
+        (!('messages' in data) || (data.messages is list && data.messages.size() <= 200 && (data.messages.size() == 0 || data.messages[0] is map))) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderTrackState(data) {
+      return data.keys().hasAll([
+          'tokenHash', 'ownerUid', 'orderId', 'orderNumber', 'createdAt',
+          'customerName', 'maskedPhone', 'eventType', 'fulfillmentMethod',
+          'deliveryZoneHint', 'scheduledDate', 'deliveryWindow', 'customTime',
+          'items', 'subtotal', 'deliveryFee', 'rushFee', 'total', 'status',
+          'orderCategory', 'isPriorityRush', 'isExpress24h', 'dispatchRiderPhone',
+          'dispatchChannelPreference', 'courierFeeNote', 'pickupCode', 'pickupCodeUsed',
+          'pickupVerifiedAt', 'specification',
+          'specificationGenerated', 'invoiceGenerated', 'jointInvoiceGenerated',
+          'messages', 'paymentProofUrl', 'paymentConfirmedAt', 'paymentSchedule',
+          'reviewSubmitted', 'reviewId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tokenHash', 'ownerUid', 'orderId', 'orderNumber', 'createdAt',
+          'customerName', 'maskedPhone', 'eventType', 'fulfillmentMethod',
+          'deliveryZoneHint', 'scheduledDate', 'deliveryWindow', 'customTime',
+          'items', 'subtotal', 'deliveryFee', 'rushFee', 'total', 'status',
+          'orderCategory', 'isPriorityRush', 'isExpress24h', 'dispatchRiderPhone',
+          'dispatchChannelPreference', 'courierFeeNote', 'pickupCode', 'pickupCodeUsed',
+          'pickupVerifiedAt', 'specification',
+          'specificationGenerated', 'invoiceGenerated', 'jointInvoiceGenerated',
+          'messages', 'paymentProofUrl', 'paymentConfirmedAt', 'paymentSchedule',
+          'reviewSubmitted', 'reviewId',
+          'timeRequestStatus', 'originalDeliveryWindow', 'originalCustomTime',
+          'originalRequestedTimeLabel', 'proposedTimeLabel', 'proposedAt',
+          'proposedChannel', 'confirmedTimeLabel', 'timeDecisionAt',
+          'timeDecisionHistory', 'updatedAt'
+        ]) &&
+        isValidSha256Id(data.tokenHash) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.orderId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 64 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+        data.maskedPhone is string && data.maskedPhone.size() <= 40 &&
+        data.eventType is string && data.eventType.size() <= 120 &&
+        data.fulfillmentMethod in ['delivery', 'pickup'] &&
+        data.deliveryZoneHint is string && data.deliveryZoneHint.size() <= 160 &&
+        data.scheduledDate is string && data.scheduledDate.size() >= 1 && data.scheduledDate.size() <= 32 &&
+        data.deliveryWindow in ['morning', 'midday', 'afternoon', 'evening', 'custom'] &&
+        data.customTime is string && data.customTime.size() <= 80 &&
+        (!('timeRequestStatus' in data) || data.timeRequestStatus in ['pending', 'accepted', 'proposed', 'declined', 'client_declined']) &&
+        (!('originalDeliveryWindow' in data) || data.originalDeliveryWindow in ['morning', 'midday', 'afternoon', 'evening', 'custom']) &&
+        (!('originalCustomTime' in data) || (data.originalCustomTime is string && data.originalCustomTime.size() <= 80)) &&
+        (!('originalRequestedTimeLabel' in data) || (data.originalRequestedTimeLabel is string && data.originalRequestedTimeLabel.size() <= 120)) &&
+        (!('proposedTimeLabel' in data) || (data.proposedTimeLabel is string && data.proposedTimeLabel.size() <= 120)) &&
+        (!('proposedAt' in data) || (data.proposedAt is string && data.proposedAt.size() <= 64)) &&
+        (!('proposedChannel' in data) || data.proposedChannel in ['thread', 'whatsapp', 'social']) &&
+        (!('confirmedTimeLabel' in data) || (data.confirmedTimeLabel is string && data.confirmedTimeLabel.size() <= 120)) &&
+        (!('timeDecisionAt' in data) || (data.timeDecisionAt is string && data.timeDecisionAt.size() <= 64)) &&
+        (!('timeDecisionHistory' in data) || (data.timeDecisionHistory is list && data.timeDecisionHistory.size() <= 50 && (data.timeDecisionHistory.size() == 0 || data.timeDecisionHistory[0] is map))) &&
+        data.items is list && data.items.size() <= 100 && (data.items.size() == 0 || data.items[0] is map) &&
+        data.subtotal is number && data.subtotal >= 0 &&
+        data.deliveryFee is number && data.deliveryFee >= 0 &&
+        data.rushFee is number && data.rushFee >= 0 &&
+        data.total is number && data.total >= 0 &&
+        data.status in [
+          'pending', 'negotiation', 'client_agreed', 'invoice_sent',
+          'payment_proof_received', 'payment_confirmed', 'in_production', 'completed', 'cancelled'
+        ] &&
+        data.orderCategory in ['custom_cake', 'baked_goods', 'joint'] &&
+        data.isPriorityRush is bool &&
+        data.isExpress24h is bool &&
+        data.dispatchRiderPhone is string && data.dispatchRiderPhone.size() <= 40 &&
+        data.dispatchChannelPreference in ['thread', 'whatsapp', 'social'] &&
+        data.courierFeeNote is string && data.courierFeeNote.size() <= 300 &&
+        data.pickupCode is string && data.pickupCode.size() <= 40 &&
+        data.pickupCodeUsed is bool &&
+        data.pickupVerifiedAt is string && data.pickupVerifiedAt.size() <= 64 &&
+        (data.specification == null || data.specification is map) &&
+        data.specificationGenerated is bool &&
+        data.invoiceGenerated is bool &&
+        data.jointInvoiceGenerated is bool &&
+        data.messages is list && data.messages.size() <= 200 && (data.messages.size() == 0 || data.messages[0] is map) &&
+        data.paymentProofUrl is string && data.paymentProofUrl.size() <= 950000 &&
+        data.paymentConfirmedAt is string && data.paymentConfirmedAt.size() <= 64 &&
+        (data.paymentSchedule == null || data.paymentSchedule is map) &&
+        data.reviewSubmitted is bool &&
+        data.reviewId is string && data.reviewId.size() <= 128 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidClientTrackIndex(data) {
+      return data.keys().hasAll(['phoneHash', 'ownerUid', 'orderRefs', 'updatedAt']) &&
+        data.keys().hasOnly(['phoneHash', 'ownerUid', 'orderRefs', 'updatedAt']) &&
+        isValidSha256Id(data.phoneHash) &&
+        isValidId(data.ownerUid) &&
+        data.orderRefs is list &&
+        data.orderRefs.size() >= 1 &&
+        data.orderRefs.size() <= 50 &&
+        data.orderRefs[0] is string &&
+        data.orderRefs[0].size() >= 1 &&
+        data.orderRefs[0].size() <= 64 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidLoyaltyProfile(data) {
+      return data.keys().hasAll([
+          'phoneHash', 'ownerUid', 'loyaltyEnabled', 'points', 'lifetimePoints',
+          'goalPoints', 'rewardTitle', 'tierName', 'rewardsRedeemed', 'activatedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'phoneHash', 'ownerUid', 'loyaltyEnabled', 'points', 'lifetimePoints',
+          'goalPoints', 'rewardTitle', 'tierName', 'rewardsRedeemed', 'ownerNote', 'activatedAt', 'updatedAt'
+        ]) &&
+        isValidSha256Id(data.phoneHash) &&
+        isValidId(data.ownerUid) &&
+        data.loyaltyEnabled is bool &&
+        data.points is number && data.points >= 0 && data.points <= 1000000 &&
+        data.lifetimePoints is number && data.lifetimePoints >= 0 && data.lifetimePoints <= 10000000 &&
+        data.goalPoints is number && data.goalPoints >= 50 && data.goalPoints <= 1000000 &&
+        data.rewardTitle is string && data.rewardTitle.size() >= 1 && data.rewardTitle.size() <= 160 &&
+        data.tierName is string && data.tierName.size() >= 1 && data.tierName.size() <= 60 &&
+        data.rewardsRedeemed is number && data.rewardsRedeemed >= 0 && data.rewardsRedeemed <= 10000 &&
+        (!('ownerNote' in data) || (data.ownerNote is string && data.ownerNote.size() <= 300)) &&
+        data.activatedAt is string && data.activatedAt.size() <= 64 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderContact(data) {
+      return data.keys().hasAll(['orderId', 'ownerUid', 'customerEmail', 'updatedAt']) &&
+        data.keys().hasOnly(['orderId', 'ownerUid', 'customerEmail', 'updatedAt']) &&
+        isValidId(data.orderId) &&
+        isValidId(data.ownerUid) &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    // 4. Match Rules
+    match /config/{docId} {
+      allow get: if isValidId(docId) && docId == 'ownerRegistry';
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(docId) &&
+        docId == 'ownerRegistry' &&
+        !exists(/databases/$(database)/documents/config/ownerRegistry) &&
+        isValidOwnerRegistry(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidAdminAccount(incoming()) &&
+        incoming().uid == uid &&
+        (
+          getAfter(/databases/$(database)/documents/config/ownerRegistry).data.ownerUid == uid ||
+          isOwnerEmail()
+        );
+      allow update, delete: if false;
+
+      match /workspace/{docId} {
+        allow get: if isAdmin() && isValidId(uid) && isValidId(docId) && request.auth.uid == uid;
+        allow list: if isSignedIn() && isValidId(uid) && request.auth.uid == uid && resource.data.ownerUid == request.auth.uid;
+        allow create, update: if isAdmin() &&
+          isValidId(uid) &&
+          isValidId(docId) &&
+          request.auth.uid == uid &&
+          isValidOwnerWorkspaceDoc(incoming(), uid);
+        allow delete: if isAdmin() && isValidId(uid) && isValidId(docId) && request.auth.uid == uid;
+      }
+    }
+
+    // Read-only for public visitors; writable strictly by verified owner email 'mima23om@gmail.com'
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'studio';
+      allow list: if false;
+      allow create, update: if isOwnerEmail() &&
+        isValidId(settingId) &&
+        settingId == 'studio' &&
+        isValidStudioSettings(incoming());
+      allow delete: if false;
+    }
+
+    match /publicState/{docId} {
+      allow get: if isValidId(docId) && docId in ['reviews', 'blockedSlots', 'catalog'];
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidId(docId) &&
+        docId in ['reviews', 'blockedSlots', 'catalog'] &&
+        isValidPublicStorefrontDoc(incoming(), docId);
+      allow delete: if false;
+    }
+
+    // All access restricted to authenticated users; owner manages all orders and customers only access their own UID orders
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        isAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid) ||
+        isOwnerEmail()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrderDocument(incoming()) &&
+        incoming().id == orderId &&
+        exists(/databases/$(database)/documents/config/ownerRegistry) &&
+        incoming().ownerUid == get(/databases/$(database)/documents/config/ownerRegistry).data.ownerUid &&
+        (
+          isAdmin() || (
+            'customerUid' in incoming() &&
+            incoming().customerUid == request.auth.uid &&
+            incoming().specificationGenerated == false &&
+            incoming().status in ['pending', 'payment_proof_received'] &&
+            !('paymentConfirmedAt' in incoming()) &&
+            (!('pickupCodeUsed' in incoming()) || incoming().pickupCodeUsed == false) &&
+            !('pickupVerifiedAt' in incoming())
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrderDocument(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().orderNumber == existing().orderNumber &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        (
+          isAdmin() || (
+            'customerUid' in existing() &&
+            existing().customerUid == request.auth.uid &&
+            incoming().customerUid == existing().customerUid &&
+            existing().status != 'completed' && (
+              (
+                existing().orderCategory == 'baked_goods' &&
+                existing().status in ['pending', 'payment_proof_received'] &&
+                incoming().orderCategory == existing().orderCategory &&
+                incoming().specificationGenerated == false &&
+                incoming().status in ['pending', 'payment_proof_received'] &&
+                !('paymentConfirmedAt' in incoming()) &&
+                incoming().items.size() >= existing().items.size() &&
+                incoming().subtotal >= existing().subtotal &&
+                incoming().total >= existing().total &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'items', 'subtotal', 'total', 'messages', 'paymentProofUrl', 'updatedAt'
+                ])
+              ) ||
+              (
+                'timeRequestStatus' in existing() &&
+                existing().timeRequestStatus == 'proposed' &&
+                'proposedTimeLabel' in existing() &&
+                existing().proposedTimeLabel.size() > 0 &&
+                incoming().timeRequestStatus in ['accepted', 'client_declined'] &&
+                (
+                  (
+                    incoming().timeRequestStatus == 'accepted' &&
+                    incoming().confirmedTimeLabel == existing().proposedTimeLabel &&
+                    incoming().deliveryWindow == 'custom' &&
+                    incoming().customTime == existing().proposedTimeLabel
+                  ) ||
+                  (
+                    incoming().timeRequestStatus == 'client_declined' &&
+                    incoming().deliveryWindow == existing().deliveryWindow &&
+                    (!('customTime' in existing()) || incoming().customTime == existing().customTime)
+                  )
+                ) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'timeRequestStatus', 'deliveryWindow', 'customTime', 'confirmedTimeLabel',
+                  'timeDecisionAt', 'timeDecisionHistory', 'messages', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Secured via SHA-256 tokenHash verification; public listing is blocked
+    match /orderTrackStates/{tokenHash} {
+      allow get: if isValidSha256Id(tokenHash) && (
+        resource == null ||
+        existing().tokenHash == tokenHash ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isOwnerEmail()
+      );
+      allow create: if isValidSha256Id(tokenHash) &&
+        isValidOrderTrackState(incoming()) &&
+        incoming().tokenHash == tokenHash &&
+        exists(/databases/$(database)/documents/config/ownerRegistry) &&
+        incoming().ownerUid == get(/databases/$(database)/documents/config/ownerRegistry).data.ownerUid &&
+        (
+          isAdmin() || (
+            incoming().specificationGenerated == false &&
+            incoming().specification == null &&
+            incoming().status in ['pending', 'payment_proof_received'] &&
+            incoming().paymentConfirmedAt == '' &&
+            incoming().pickupCodeUsed == false &&
+            incoming().pickupVerifiedAt == '' &&
+            (!isSignedIn() || existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)))
+          )
+        );
+      allow update: if isValidSha256Id(tokenHash) &&
+        isValidOrderTrackState(incoming()) &&
+        incoming().tokenHash == tokenHash &&
+        existing().tokenHash == tokenHash &&
+        incoming().tokenHash == existing().tokenHash &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().orderId == existing().orderId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() || (
+            existing().status != 'completed' && (
+              // Action 1: Client sends message to baker
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt']) &&
+                incoming().messages.size() >= existing().messages.size()
+              ) ||
+              // Action 2: Client updates dispatch contact channel preference
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['dispatchChannelPreference', 'updatedAt'])
+              ) ||
+              // Action 3: Client agrees to Chef's issued specification and picks payment plan
+              (
+                existing().specificationGenerated == true &&
+                existing().status in ['pending', 'negotiation', 'client_agreed', 'invoice_sent'] &&
+                incoming().status == 'invoice_sent' &&
+                incoming().invoiceGenerated == true &&
+                (
+                  incoming().paymentSchedule == null ||
+                  (
+                    incoming().paymentSchedule is map &&
+                    (!('initialPaid' in incoming().paymentSchedule) || incoming().paymentSchedule.initialPaid == false) &&
+                    (!('finalPaid' in incoming().paymentSchedule) || incoming().paymentSchedule.finalPaid == false)
+                  )
+                ) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'invoiceGenerated', 'specification', 'paymentSchedule', 'messages', 'updatedAt'
+                ])
+              ) ||
+              // Action 4: Client submits negotiation counter-price proposal
+              (
+                existing().specificationGenerated == true &&
+                existing().status in ['pending', 'negotiation'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'specification', 'messages', 'updatedAt'
+                ])
+              ) ||
+              // Action 5: Client uploads transfer payment proof screenshot (1st payment OR 2nd final 40% balance)
+              (
+                (
+                  existing().status in ['pending', 'negotiation', 'client_agreed', 'invoice_sent', 'payment_proof_received'] ||
+                  (
+                    existing().status in ['payment_confirmed', 'in_production'] &&
+                    existing().paymentSchedule != null &&
+                    existing().paymentSchedule is map &&
+                    'balanceDue' in existing().paymentSchedule &&
+                    existing().paymentSchedule.balanceDue is number &&
+                    existing().paymentSchedule.balanceDue > 0 &&
+                    (!('finalPaid' in existing().paymentSchedule) || existing().paymentSchedule.finalPaid == false)
+                  )
+                ) &&
+                incoming().status == 'payment_proof_received' &&
+                incoming().paymentProofUrl.size() > 0 &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'paymentProofUrl', 'messages', 'updatedAt'
+                ])
+              ) ||
+              // Action 6: Client aggregates additional baked goods into their existing single baked goods order
+              (
+                existing().orderCategory == 'baked_goods' &&
+                existing().status in ['pending', 'payment_proof_received'] &&
+                incoming().orderCategory == existing().orderCategory &&
+                incoming().specificationGenerated == false &&
+                incoming().status in ['pending', 'payment_proof_received'] &&
+                incoming().subtotal >= existing().subtotal &&
+                incoming().total >= existing().total &&
+                incoming().items.size() >= existing().items.size() &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'items', 'subtotal', 'total', 'messages', 'paymentProofUrl', 'updatedAt'
+                ])
+              ) ||
+              // Action 7: Client accepts or declines Chef's proposed alternative delivery/collection time
+              (
+                'timeRequestStatus' in existing() &&
+                existing().timeRequestStatus == 'proposed' &&
+                'proposedTimeLabel' in existing() &&
+                existing().proposedTimeLabel.size() > 0 &&
+                incoming().timeRequestStatus in ['accepted', 'client_declined'] &&
+                incoming().messages.size() >= existing().messages.size() &&
+                (
+                  (
+                    incoming().timeRequestStatus == 'accepted' &&
+                    incoming().confirmedTimeLabel == existing().proposedTimeLabel &&
+                    incoming().deliveryWindow == 'custom' &&
+                    incoming().customTime == existing().proposedTimeLabel
+                  ) ||
+                  (
+                    incoming().timeRequestStatus == 'client_declined' &&
+                    incoming().deliveryWindow == existing().deliveryWindow &&
+                    incoming().customTime == existing().customTime &&
+                    (!('confirmedTimeLabel' in existing()) || incoming().confirmedTimeLabel == existing().confirmedTimeLabel)
+                  )
+                ) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'timeRequestStatus', 'deliveryWindow', 'customTime', 'confirmedTimeLabel',
+                  'timeDecisionAt', 'timeDecisionHistory', 'messages', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidSha256Id(tokenHash);
+    }
+
+    match /clientTrackIndexes/{phoneHash} {
+      allow get: if isValidSha256Id(phoneHash);
+      allow list: if false;
+      allow create: if isValidSha256Id(phoneHash) &&
+        isValidClientTrackIndex(incoming()) &&
+        incoming().phoneHash == phoneHash &&
+        exists(/databases/$(database)/documents/config/ownerRegistry) &&
+        incoming().ownerUid == get(/databases/$(database)/documents/config/ownerRegistry).data.ownerUid;
+      allow update: if isValidSha256Id(phoneHash) &&
+        isValidClientTrackIndex(incoming()) &&
+        incoming().phoneHash == existing().phoneHash &&
+        incoming().ownerUid == existing().ownerUid &&
+        (
+          isAdmin() || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderRefs', 'updatedAt']) &&
+            incoming().orderRefs.size() >= existing().orderRefs.size()
+          )
+        );
+      allow delete: if isAdmin() && isValidSha256Id(phoneHash);
+    }
+
+    // Owner-triggered loyalty points & milestone rewards keyed by SHA-256 phoneHash (zero PII)
+    match /loyaltyProfiles/{phoneHash} {
+      allow get: if isValidSha256Id(phoneHash) && (
+        resource == null ||
+        existing().phoneHash == phoneHash ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isOwnerEmail()
+      );
+      allow create: if isAdmin() &&
+        isValidSha256Id(phoneHash) &&
+        isValidLoyaltyProfile(incoming()) &&
+        incoming().phoneHash == phoneHash &&
+        exists(/databases/$(database)/documents/config/ownerRegistry) &&
+        incoming().ownerUid == get(/databases/$(database)/documents/config/ownerRegistry).data.ownerUid;
+      allow update: if isAdmin() &&
+        isValidSha256Id(phoneHash) &&
+        isValidLoyaltyProfile(incoming()) &&
+        incoming().phoneHash == existing().phoneHash &&
+        incoming().ownerUid == existing().ownerUid;
+      allow delete: if isAdmin() && isValidSha256Id(phoneHash);
+    }
+
+    // Client emails isolated for guest orders: create-only on checkout, owner-only read/list/update
+    match /orderContacts/{orderId} {
+      allow get: if isAdmin() && isValidId(orderId);
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isOwnerEmail()
+      );
+      allow create: if isValidId(orderId) &&
+        isValidOrderContact(incoming()) &&
+        incoming().orderId == orderId &&
+        exists(/databases/$(database)/documents/config/ownerRegistry) &&
+        incoming().ownerUid == get(/databases/$(database)/documents/config/ownerRegistry).data.ownerUid;
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrderContact(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().ownerUid == existing().ownerUid;
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+  }
+}

@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --color-cherry-950: #34080C;
+  --color-cherry-900: #3D0A0F;
+  --color-cherry-800: #4D0E13;
+  --color-cherry-700: #7A2930;
+  --color-cherry-600: #8F5A5D;
+  --color-blush-500: #C8A49F;
+  --color-blush-400: #B98E89;
+  --color-blush-200: #E6D2CE;
+  --color-blush-100: #F6EFEA;
+  --color-warm-cream: #EEE4DA;
+  --color-cream-beige: #D8C4AC;
+  --color-warm-card: #FFFFFF;
+  --color-warm-border: #D8C4AC;
+  --color-cocoa-900: #2D161A;
+  --color-cocoa-800: #442827;
+  --color-cocoa-700: #52393B;
+  --color-caramel-600: #4D0E13;
+  --color-caramel-500: #C8A49F;
+  --color-caramel-100: #F6EFEA;
+  --color-gold-500: #D8C4AC;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    background-color: #EEE4DA;
+    color: #2D161A;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #EEE4DA;
+}
+::-webkit-scrollbar-thumb {
+  background: #C8A49F;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #4D0E13;
+}
+
+/* Print styling for dedicated Printable Receipt, Specifications & Invoices */
+@media print {
+  nav, footer, .no-print {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: #2D161A !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .printable-receipt-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: white !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .printable-receipt-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+
+/* Visually mask SMTP app token without type="password" browser autofill hijacking */
+.masked-secret-input {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
+/* Horizontal tagline scroll without visible scrollbar track */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+

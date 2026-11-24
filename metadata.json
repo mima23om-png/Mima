@@ -1,0 +1,6 @@
+{
+  "name": "Mima Artisan Confectionery & Bake Studio",
+  "description": "Made with feeling. Finished with a little flair. Artisanal banana bread, cupcakes, small chops, interactive 3D custom cake studio, order negotiation tracker, and baker dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "OwnerRegistry": {
+      "title": "OwnerRegistry",
+      "description": "Single-owner bootstrap lock storing the authorized owner's Firebase UID without exposing PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "createdAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Authoritative owner admin record locked to the owner's UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "StudioSettings": {
+      "title": "StudioSettings",
+      "description": "Storefront branding, bank account details, social handles, and open/closed status.",
+      "type": "object",
+      "properties": {
+        "bakeryName": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountNumber": { "type": "string", "maxLength": 40 },
+        "accountName": { "type": "string", "maxLength": 140 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "instagram": { "type": "string", "maxLength": 100 },
+        "tiktok": { "type": "string", "maxLength": 100 },
+        "facebook": { "type": "string", "maxLength": 100 },
+        "twitter": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 160 },
+        "deliveryAreas": { "type": "string", "maxLength": 200 },
+        "isBakeryOpen": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bakeryName",
+        "tagline",
+        "bankName",
+        "accountNumber",
+        "accountName",
+        "whatsappNumber",
+        "location",
+        "isBakeryOpen",
+        "updatedAt"
+      ]
+    },
+    "PublicStorefrontDoc": {
+      "title": "PublicStorefrontDoc",
+      "description": "Bounded non-PII public storefront sync state for approved home reviews, blocked calendar slots, and live editable catalog taglines/prices.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["reviews", "blockedSlots", "catalog"]
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 200 storefront items."
+        },
+        "dataMap": {
+          "type": "object",
+          "description": "Synced storefront catalog configuration including menu items, fillings, decorations, acrylic stock/prices, studio taglines, FAQ items, and celebration candle availability settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["kind", "updatedAt"]
+    },
+    "OrderDocument": {
+      "title": "OrderDocument",
+      "description": "Client order persisted for owner management and order fulfillment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "scheduledDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 48 },
+        "orderCategory": { "type": "string", "enum": ["custom_cake", "baked_goods", "joint"] },
+        "total": { "type": "number" },
+        "courierFeeNote": { "type": "string", "maxLength": 300 },
+        "pickupCodeUsed": { "type": "boolean" },
+        "pickupVerifiedAt": { "type": "string", "maxLength": 64 },
+        "specificationGenerated": { "type": "boolean" },
+        "paymentSchedule": { "type": "object", "description": "Two-stage split payment and invoice state." },
+        "timeRequestStatus": { "type": "string", "enum": ["pending", "accepted", "proposed", "declined", "client_declined"] },
+        "originalDeliveryWindow": { "type": "string", "enum": ["morning", "midday", "afternoon", "evening", "custom"] },
+        "originalCustomTime": { "type": "string", "maxLength": 120 },
+        "originalRequestedTimeLabel": { "type": "string", "maxLength": 120 },
+        "proposedTimeLabel": { "type": "string", "maxLength": 120 },
+        "proposedAt": { "type": "string", "maxLength": 64 },
+        "proposedChannel": { "type": "string", "enum": ["thread", "whatsapp", "social"] },
+        "confirmedTimeLabel": { "type": "string", "maxLength": 120 },
+        "timeDecisionAt": { "type": "string", "maxLength": 64 },
+        "timeDecisionHistory": { "type": "array", "description": "Bounded log of requested/proposed/accepted/declined time decisions." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "orderNumber",
+        "customerName",
+        "customerPhone",
+        "scheduledDate",
+        "status",
+        "orderCategory",
+        "total",
+        "specificationGenerated",
+        "updatedAt"
+      ]
+    },
+    "OwnerWorkspaceDoc": {
+      "title": "OwnerWorkspaceDoc",
+      "description": "Owner-private synced collections (all reviews queue, menu prices, fillings, acrylic box stock, FAQ items, candle settings, and SMTP app configuration).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "key": { "type": "string", "maxLength": 64 },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 250 workspace items."
+        },
+        "dataMap": {
+          "type": "object",
+          "description": "Keyed workspace configuration map (e.g. customizable SMTP email templates, owner-only SMTP settings)."
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "key", "updatedAt"]
+    },
+    "OrderTrackState": {
+      "title": "OrderTrackState",
+      "description": "PII-sanitized order tracking state keyed by unguessable SHA-256 token of normalized orderNumber and WhatsApp phone digits.",
+      "type": "object",
+      "properties": {
+        "tokenHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "maskedPhone": { "type": "string", "maxLength": 40 },
+        "eventType": { "type": "string", "maxLength": 120 },
+        "fulfillmentMethod": { "type": "string", "enum": ["delivery", "pickup"] },
+        "deliveryZoneHint": { "type": "string", "maxLength": 160 },
+        "scheduledDate": { "type": "string", "maxLength": 32 },
+        "deliveryWindow": { "type": "string", "enum": ["morning", "midday", "afternoon", "evening", "custom"] },
+        "customTime": { "type": "string", "maxLength": 80 },
+        "timeRequestStatus": { "type": "string", "enum": ["pending", "accepted", "proposed", "declined", "client_declined"] },
+        "originalDeliveryWindow": { "type": "string", "enum": ["morning", "midday", "afternoon", "evening", "custom"] },
+        "originalCustomTime": { "type": "string", "maxLength": 80 },
+        "originalRequestedTimeLabel": { "type": "string", "maxLength": 120 },
+        "proposedTimeLabel": { "type": "string", "maxLength": 120 },
+        "proposedAt": { "type": "string", "maxLength": 64 },
+        "proposedChannel": { "type": "string", "enum": ["thread", "whatsapp", "social"] },
+        "confirmedTimeLabel": { "type": "string", "maxLength": 120 },
+        "timeDecisionAt": { "type": "string", "maxLength": 64 },
+        "timeDecisionHistory": { "type": "array", "description": "Bounded log of up to 50 time decision history entries." },
+        "items": { "type": "array", "description": "Bounded list of up to 100 ordered items." },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "rushFee": { "type": "number" },
+        "total": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "negotiation",
+            "client_agreed",
+            "invoice_sent",
+            "payment_proof_received",
+            "payment_confirmed",
+            "in_production",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "orderCategory": { "type": "string", "enum": ["custom_cake", "baked_goods", "joint"] },
+        "isPriorityRush": { "type": "boolean" },
+        "isExpress24h": { "type": "boolean" },
+        "dispatchRiderPhone": { "type": "string", "maxLength": 40 },
+        "dispatchChannelPreference": { "type": "string", "enum": ["thread", "whatsapp", "social"] },
+        "courierFeeNote": { "type": "string", "maxLength": 300 },
+        "pickupCode": { "type": "string", "maxLength": 40 },
+        "pickupCodeUsed": { "type": "boolean" },
+        "pickupVerifiedAt": { "type": "string", "maxLength": 64 },
+        "specification": { "type": "object", "description": "Chef specification breakdown or null until issued." },
+        "specificationGenerated": { "type": "boolean" },
+        "invoiceGenerated": { "type": "boolean" },
+        "jointInvoiceGenerated": { "type": "boolean" },
+        "messages": { "type": "array", "description": "Bounded baker-client thread up to 200 messages." },
+        "paymentProofUrl": { "type": "string", "maxLength": 950000 },
+        "paymentConfirmedAt": { "type": "string", "maxLength": 64 },
+        "paymentSchedule": { "type": "object", "description": "Payment plan schedule or null." },
+        "reviewSubmitted": { "type": "boolean" },
+        "reviewId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tokenHash",
+        "ownerUid",
+        "orderId",
+        "orderNumber",
+        "createdAt",
+        "customerName",
+        "maskedPhone",
+        "eventType",
+        "fulfillmentMethod",
+        "deliveryZoneHint",
+        "scheduledDate",
+        "deliveryWindow",
+        "customTime",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "rushFee",
+        "total",
+        "status",
+        "orderCategory",
+        "isPriorityRush",
+        "isExpress24h",
+        "dispatchRiderPhone",
+        "dispatchChannelPreference",
+        "courierFeeNote",
+        "pickupCode",
+        "pickupCodeUsed",
+        "pickupVerifiedAt",
+        "specification",
+        "specificationGenerated",
+        "invoiceGenerated",
+        "jointInvoiceGenerated",
+        "messages",
+        "paymentProofUrl",
+        "paymentConfirmedAt",
+        "paymentSchedule",
+        "reviewSubmitted",
+        "reviewId",
+        "updatedAt"
+      ]
+    },
+    "ClientTrackIndex": {
+      "title": "ClientTrackIndex",
+      "description": "PII-free list of order references keyed by SHA-256 hash of a client's normalized WhatsApp phone digits for passwordless history.",
+      "type": "object",
+      "properties": {
+        "phoneHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderRefs": { "type": "array", "description": "Bounded list of up to 50 orderNumber references." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phoneHash", "ownerUid", "orderRefs", "updatedAt"]
+    },
+    "LoyaltyProfile": {
+      "title": "LoyaltyProfile",
+      "description": "Owner-triggered customer loyalty reward progress keyed by SHA-256 hash of normalized WhatsApp phone digits (zero PII stored).",
+      "type": "object",
+      "properties": {
+        "phoneHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loyaltyEnabled": { "type": "boolean" },
+        "points": { "type": "number" },
+        "lifetimePoints": { "type": "number" },
+        "goalPoints": { "type": "number" },
+        "rewardTitle": { "type": "string", "maxLength": 160 },
+        "tierName": { "type": "string", "maxLength": 60 },
+        "rewardsRedeemed": { "type": "number" },
+        "ownerNote": { "type": "string", "maxLength": 300 },
+        "activatedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "phoneHash",
+        "ownerUid",
+        "loyaltyEnabled",
+        "points",
+        "lifetimePoints",
+        "goalPoints",
+        "rewardTitle",
+        "tierName",
+        "rewardsRedeemed",
+        "activatedAt",
+        "updatedAt"
+      ]
+    },
+    "OrderContact": {
+      "title": "OrderContact",
+      "description": "Write-on-checkout client email contact record readable exclusively by the authenticated studio owner for automated order status emails.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerEmail": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "ownerUid", "customerEmail", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/config/ownerRegistry": {
+      "schema": "OwnerRegistry",
+      "description": "Single-owner bootstrap registry (UID + creation timestamp, zero PII)."
+    },
+    "/admins/{uid}": {
+      "schema": "AdminAccount",
+      "description": "Verified owner admin document."
+    },
+    "/admins/{uid}/workspace/{docId}": {
+      "schema": "OwnerWorkspaceDoc",
+      "description": "Owner-private workspace collections (full reviews queue, menu, calendar, etc.)."
+    },
+    "/settings/studio": {
+      "schema": "StudioSettings",
+      "description": "Public bakery profile, settlement bank details, and storefront open/closed toggle."
+    },
+    "/publicState/{docId}": {
+      "schema": "PublicStorefrontDoc",
+      "description": "Approved home-screen reviews and owner-blocked calendar slots (zero client PII)."
+    },
+    "/orders/{orderId}": {
+      "schema": "OrderDocument",
+      "description": "Studio customer orders isolated to owner read/write."
+    },
+    "/orderTrackStates/{tokenHash}": {
+      "schema": "OrderTrackState",
+      "description": "PII-free passwordless order tracking projection accessed exclusively by SHA-256(orderNumber + phone)."
+    },
+    "/clientTrackIndexes/{phoneHash}": {
+      "schema": "ClientTrackIndex",
+      "description": "PII-free order reference index accessed exclusively by SHA-256(phone) for My Previous Orders."
+    },
+    "/loyaltyProfiles/{phoneHash}": {
+      "schema": "LoyaltyProfile",
+      "description": "Owner-activated loyalty points and reward milestone progress accessed by SHA-256(phone)."
+    },
+    "/orderContacts/{orderId}": {
+      "schema": "OrderContact",
+      "description": "Isolated client email contact for guest orders, strictly owner-read-only."
+    }
+  }
+}
