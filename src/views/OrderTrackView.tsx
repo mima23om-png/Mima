@@ -1675,13 +1675,13 @@ export const OrderTrackView: React.FC<OrderTrackViewProps> = ({ setCurrentTab })
                     key: 'split_60_40' as const,
                     title:
                       nonSplitBakedBase > 0
-                        ? 'Split Payment (60% / 40% Custom Cake)'
+                        ? 'Split Payment (100% Baked Goods + 60% Custom Cake)'
                         : 'Split Payment (60% / 40%)',
                     deposit: split60Deposit,
                     balance: Math.max(0, quoteTotal - split60Deposit),
                     note:
                       nonSplitBakedBase > 0
-                        ? `First payment: 100% Baked Goods (₦${nonSplitBakedBase.toLocaleString()}) + 60% Custom Cake. Remaining 40% cake balance due before delivery.`
+                        ? `Joint Order rule: You must pay the complete 100% baked goods amount (₦${nonSplitBakedBase.toLocaleString()}) alongside 60% for the custom cake. Remaining 40% balance applies to the custom cake only.`
                         : 'First invoice: 60% initial payment · Second invoice: 40% final balance before delivery'
                   }
                 ];
@@ -2529,10 +2529,13 @@ export const OrderTrackView: React.FC<OrderTrackViewProps> = ({ setCurrentTab })
                 },
                 {
                   key: 'split_60_40',
-                  label: 'Split Payment (60% Initial / 40% Final)',
+                  label:
+                    currentOrder.orderCategory === 'joint'
+                      ? 'Split Payment (100% Baked Goods + 60% Custom Cake)'
+                      : 'Split Payment (60% Initial / 40% Final)',
                   desc:
                     currentOrder.orderCategory === 'joint'
-                      ? 'Covers 60% custom cake + 100% baked goods now; 40% custom cake balance only before delivery.'
+                      ? 'You must pay the complete 100% amount for baked goods alongside 60% for custom cake now; the 40% remaining balance is for custom cake only.'
                       : 'Generates First Invoice (60% initial) now and Second Invoice (40% balance) before delivery.',
                   ratio: 0.6
                 }

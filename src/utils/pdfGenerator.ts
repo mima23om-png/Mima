@@ -1335,7 +1335,7 @@ const buildOrderPdfDocument = (
     }
     if (breakdown.bakedGoodsSubtotal > 0) {
       addPayRow(
-        'Baked Goods Total (100% Payment Upfront · Non-Splittable)',
+        'Baked Goods Complete Amount (100% Required Upfront · Non-Splittable)',
         formatNgnPdf(breakdown.bakedGoodsSubtotal)
       );
     }

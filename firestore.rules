@@ -321,6 +321,14 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidCatalogMedia(data) {
+      return data.keys().hasAll(['key', 'dataUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['key', 'dataUrl', 'updatedAt']) &&
+        isValidId(data.key) &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 450000 &&
+        data.updatedAt == request.time;
+    }
+
     // 4. Match Rules
     match /config/{docId} {
       allow get: if isValidId(docId) && docId == 'ownerRegistry';
@@ -672,6 +680,16 @@ service cloud.firestore {
         incoming().orderId == existing().orderId &&
         incoming().ownerUid == existing().ownerUid;
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Non-PII product, flavour, filling, and Bento combo photographs; publicly readable, owner-managed
+    match /catalogMedia/{mediaId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() &&
+        isValidId(mediaId) &&
+        isValidCatalogMedia(incoming()) &&
+        incoming().key == mediaId;
+      allow delete: if isAdmin() && isValidId(mediaId);
     }
   }
 }

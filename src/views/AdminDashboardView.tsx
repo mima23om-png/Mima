@@ -50,6 +50,18 @@ import { getOrderPaymentBreakdown, resolveOrderCategory } from '../utils/payment
 import { DocumentModal } from '../components/DocumentModal';
 import { PrintableReceipt } from '../components/PrintableReceipt';
 import { InspoPhotoModal } from '../components/InspoPhotoModal';
+import {
+  AdminOptionPhotoControl,
+  CatalogPhotoLightbox,
+  EnlargedCatalogPhoto
+} from '../components/CatalogPhotoThumb';
+import {
+  getBentoComboMediaKey,
+  getCustomFlavorMediaKey,
+  getFillingMediaKey,
+  getMenuOptionMediaKey,
+  getMenuProductMediaKey
+} from '../utils/catalogMedia';
 import { SubmittedCakeOrderCard } from '../components/SubmittedCakeOrderCard';
 import { OwnerBookingCalendar } from '../components/OwnerBookingCalendar';
 import { OwnerCustomCakeCalendar } from '../components/OwnerCustomCakeCalendar';
@@ -118,7 +130,8 @@ import {
   Cake,
   SlidersHorizontal,
   Image as ImageIcon,
-  Share2
+  Share2,
+  ChevronRight
 } from 'lucide-react';
 
 interface AdminDashboardViewProps {
@@ -210,6 +223,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
     toggleCustomCategoryAvailability,
     toggleCustomShapeAvailability,
     toggleCustomFlavorAvailability,
+    updateFrostingOption,
     bookingLimits,
     updateBookingLimits,
     emailTemplates,
@@ -234,9 +248,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
     getLoyaltyByPhone,
     activateCustomerLoyalty,
     toggleCustomerLoyalty,
-    adjustCustomerLoyaltyPoints
+    adjustCustomerLoyaltyPoints,
+    catalogMedia,
+    setCatalogMediaPhoto,
+    removeCatalogMediaPhoto
   } = useBakery();
 
+  const [enlargedCatalogPhoto, setEnlargedCatalogPhoto] = useState<EnlargedCatalogPhoto | null>(null);
   const [sessionVerified, setSessionVerified] = useState(false);
   const [verifyingSession, setVerifyingSession] = useState(false);
   const [selectedOrderIdsForBulk, setSelectedOrderIdsForBulk] = useState<string[]>([]);
@@ -902,7 +920,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
         selectedOrder,
         cakeFillings,
         decorations,
-        acrylicBoxPrices
+        acrylicBoxPrices,
+        undefined,
+        customCakeAvailability
       );
       setSpecLines(built.lines);
       setBaseCakeCost(built.baseCost);
@@ -1058,7 +1078,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
       cakeFillings,
       decorations,
       acrylicBoxPrices,
-      baseCakeCost
+      baseCakeCost,
+      customCakeAvailability
     );
     setSpecLines(built.lines);
     notify('Itemized Flavors, Fillings & Specialty Decorations prices loaded from catalog.', 'success');
@@ -1346,7 +1367,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
     }
     const priceKey = resolveFlavorPriceKey(item, cleanName);
     const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '_');
-    const cleanPrice = Math.max(0, newFlavorPrice || 0);
+    const cleanPrice = itemId === 'item_cupcakes' ? 0 : Math.max(0, newFlavorPrice || 0);
     const extraMatrix: Record<string, number> =
       itemId === 'item_cake_loaf'
         ? {
@@ -1354,6 +1375,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
             [`7 · ${cleanName}`]: cleanPrice + 2000,
             [`8 · ${cleanName}`]: cleanPrice + 4000
           }
+        : itemId === 'item_cupcakes'
+        ? {}
         : { [priceKey]: cleanPrice };
     const extraAvail: Record<string, boolean> =
       itemId === 'item_cake_loaf'
@@ -1379,7 +1402,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
       }
     });
     setNewFlavorName('');
-    notify(`Added "${cleanName}" (₦${cleanPrice.toLocaleString()}) to ${item.name}!`, 'success');
+    notify(
+      itemId === 'item_cupcakes'
+        ? `Added "${cleanName}" (Included in pack) to ${item.name}!`
+        : `Added "${cleanName}" (₦${cleanPrice.toLocaleString()}) to ${item.name}!`,
+      'success'
+    );
   };
 
   const handleDiscontinueFlavor = (itemId: string, flavorName: string) => {
@@ -2373,27 +2401,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
 
                 <button
                   type="button"
-                  onClick={() => handleExportOrdersCsv(filteredOrders, 'mima-filtered-orders')}
-                  disabled={filteredOrders.length === 0}
+                  onClick={() => {
+                    if (validSelectedBulkIds.length > 0) {
+                      const selectedRows = orders.filter((o) => validSelectedBulkIds.includes(o.id));
+                      handleExportOrdersCsv(selectedRows, 'mima-selected-orders');
+                    } else {
+                      handleExportOrdersCsv(filteredOrders, 'mima-filtered-orders');
+                    }
+                  }}
+                  disabled={validSelectedBulkIds.length === 0 && filteredOrders.length === 0}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#4D0E13] bg-white hover:bg-[#F6EFEA] disabled:opacity-50 px-3.5 py-1.5 font-bold text-[#4D0E13] transition"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  Download Filtered CSV ({filteredOrders.length})
+                  {validSelectedBulkIds.length > 0
+                    ? `Export Selected CSV (${validSelectedBulkIds.length})`
+                    : `Export Filtered CSV (${filteredOrders.length})`}
                 </button>
-
-                {validSelectedBulkIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const selectedRows = orders.filter((o) => validSelectedBulkIds.includes(o.id));
-                      handleExportOrdersCsv(selectedRows, 'mima-selected-orders');
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8C4AC] bg-[#F6EFEA] hover:bg-[#F7E5EA] px-3 py-1.5 font-bold text-[#34080C] transition"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Selected CSV ({validSelectedBulkIds.length})
-                  </button>
-                )}
 
                 {orders.length > 0 && (
                   !confirmClearAllOrders ? (
@@ -2870,40 +2893,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                         <Printer className="w-3.5 h-3.5" />
                         Printable Receipt
                       </button>
-                      {isSelectedCustomOrJoint && (
-                        <button
-                          type="button"
-                          disabled={!isSelectedSpecSent}
-                          onClick={() => generateOrderPdf(selectedOrder, 'specification', bakerySettings)}
-                          title={
-                            isSelectedSpecSent
-                              ? 'Download Official Specification PDF'
-                              : 'Tap "Generate & Send Specification" first to issue specification'
-                          }
-                          className="rounded-lg border border-[#D8C4AC] bg-[#EEE4DA] hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#2D161A] px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition"
-                        >
-                          <Download className="w-3.5 h-3.5 text-[#4D0E13]" />
-                          Spec PDF
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const bk = getOrderPaymentBreakdown(selectedOrder);
-                          generateOrderPdf(
-                            selectedOrder,
-                            'invoice',
-                            bakerySettings,
-                            bk.isSplitPayment ? inspectorSplitStage : 'full'
-                          );
-                        }}
-                        className="rounded-lg bg-[#4D0E13] hover:bg-[#3D0A0F] text-white px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
-                      >
-                        <Download className="w-3.5 h-3.5 text-[#C8A49F]" />
-                        {getOrderPaymentBreakdown(selectedOrder).isSplitPayment
-                          ? `PDF (${inspectorSplitStage === 'final' ? '40% Final' : '60% Initial'})`
-                          : 'Download PDF Invoice'}
-                      </button>
                     </div>
                   </div>
                 </div>
@@ -3307,17 +3296,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                             Client requested {platformName}. Tap any PDF button below to share or save the document in official PDF format and send directly to their {platformName} chat.
                           </p>
                         </div>
-                        {selectedOrder.dispatchChannelPreference === 'whatsapp' && normWaPhone && (
-                          <a
-                            href={`https://wa.me/${normWaPhone}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] hover:bg-[#20BE59] text-white px-3 py-1.5 text-[11px] font-bold transition shrink-0"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            Open WhatsApp Chat
-                          </a>
-                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -4613,36 +4591,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                                   : selectedOrder.customerSocialPlatform || 'Social Media'}
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleUpdateAndResendSpec();
-                                  generateOrderPdf(
-                                    buildLiveOrderSnapshotForPdf(selectedOrder),
-                                    'specification',
-                                    bakerySettings,
-                                    'full',
-                                    { menuItems, cakeFillings, decorations }
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A49F] bg-[#F6EFEA] hover:bg-[#EEE4DA] text-[#4D0E13] px-3.5 py-2 text-xs font-bold transition"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                                Download Spec PDF
-                              </button>
-
-                              {clientPreferredChannel === 'whatsapp' && normalizedClientWa && (
-                                <a
-                                  href={`https://wa.me/${normalizedClientWa}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] hover:bg-[#20BE59] text-white px-3.5 py-2 text-xs font-bold transition"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  Open WhatsApp Chat
-                                </a>
-                              )}
-
                               {localCustomerEmail.trim() && (
                                 <a
                                   href={`mailto:${encodeURIComponent(localCustomerEmail.trim())}?subject=${encodeURIComponent(`${bakerySettings.bakeryName} Specification · ${selectedOrder.orderNumber}`)}&body=${encodeURIComponent(formattedSpecText)}`}
@@ -4657,17 +4605,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
-                            {normalizedClientWa && (
-                              <button
-                                type="button"
-                                onClick={() => void handleSendOrderPdfToClientPlatform('specification')}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F6EFEA] border border-[#C8A49F] text-[#4D0E13] hover:bg-[#EEE4DA] px-3.5 py-2 text-xs font-bold transition"
-                              >
-                                <Share2 className="w-3.5 h-3.5" />
-                                Send Spec PDF to WhatsApp
-                              </button>
-                            )}
-
                             <button
                               type="button"
                               onClick={() => void handleSendOrderPdfToClientPlatform('specification')}
@@ -5544,15 +5481,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
         </div>
       )}
 
-      {/* TAB 3: MENU, PRICES & STOCK */}
+      {/* TAB 3: MENU, PRICES & AVAILABILITY (Consolidated Single-Source Editor) */}
       {activeTab === 'menu' && (
         <div className="space-y-6">
-          <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 space-y-6 shadow-xs">
-            <div className="flex items-center justify-between border-b border-[#D8C4AC] pb-4">
-              <h2 className="text-3xl font-serif font-bold text-[#2D161A]">
-                Menu, Prices & Stock Availability
-              </h2>
+          {/* 1. BAKED GOODS & MENU ITEMS (ONE EXPANDABLE CARD PER PRODUCT — ZERO REPETITION) */}
+          <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 space-y-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D8C4AC] pb-4">
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
+                  Menu, Prices &amp; Availability
+                </h2>
+                <p className="text-xs text-[#735659] mt-0.5">
+                  Every baked good, size, flavor, filling, frosting, and studio option edits live here with unified Available / Not available controls.
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={() => setShowAddProductModal(true)}
                 className="rounded-xl bg-[#4D0E13] hover:bg-[#3D0A0F] text-white px-4 py-2 text-xs font-semibold transition flex items-center gap-1.5"
               >
@@ -5565,69 +5509,73 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
               {menuItems.map((item) => {
                 const isExpanded = expandedItemId === item.id;
                 const isAvail = item.available && item.availability !== false;
+                const isCoreProduct = [
+                  'item_mini_banana_bread',
+                  'item_cupcakes',
+                  'item_cake_slices',
+                  'item_cake_tubs',
+                  'item_chin_chin',
+                  'item_mini_pies',
+                  'item_small_chops',
+                  'item_peppered_protein',
+                  'item_plain_cakes',
+                  'item_cake_loaf'
+                ].includes(item.id);
+
+                const renderAvailBtn = (availFlag: boolean, onToggle: () => void, compact = false) => (
+                  <button
+                    type="button"
+                    onClick={onToggle}
+                    className={`rounded-lg font-bold border transition shrink-0 ${
+                      compact ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]'
+                    } ${
+                      availFlag
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200/70'
+                        : 'bg-red-100 text-red-800 border-red-300 hover:bg-red-200/70'
+                    }`}
+                  >
+                    {availFlag ? 'Available' : 'Not available'}
+                  </button>
+                );
+
                 return (
                   <div key={item.id} className="transition">
                     <div
                       onClick={() => setExpandedItemId(isExpanded ? null : item.id)}
-                      className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-[#EEE4DA] transition select-none"
+                      className="p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#EEE4DA] transition select-none"
                     >
-                      <div className="font-serif">
-                        <span className="text-base sm:text-lg text-[#2D161A] font-medium">
+                      <div className="min-w-0 font-serif">
+                        <span className={`text-base sm:text-lg font-medium ${isAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
                           {item.name}
                         </span>
                         <span className="text-xs text-[#735659] ml-2">· {item.category}</span>
                       </div>
-                      <div>
-                        {isAvail ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold">
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            Available
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 text-red-800 border border-red-200 px-2.5 py-0.5 text-xs font-semibold">
-                            <X className="w-3 h-3 text-red-600" />
-                            Out of Stock
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateMenuItem({ ...item, available: !isAvail, availability: !isAvail });
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                            isAvail
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200/70'
+                              : 'bg-red-100 text-red-800 border-red-300 hover:bg-red-200/70'
+                          }`}
+                        >
+                          {isAvail ? <Check className="w-3 h-3 text-emerald-700" /> : <X className="w-3 h-3 text-red-700" />}
+                          {isAvail ? 'Available' : 'Not available'}
+                        </button>
+                        <ChevronRight className={`w-4 h-4 text-[#735659] transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
                       </div>
                     </div>
 
                     {isExpanded && (
-                      <div className="p-6 bg-[#EEE4DA]/60 border-t border-[#D8C4AC] space-y-4 text-xs">
-                        <div className="p-3.5 rounded-xl border border-[#D8C4AC] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="p-5 sm:p-6 bg-[#EEE4DA]/55 border-t border-[#D8C4AC] space-y-5 text-xs">
+                        {/* Basic Details */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block mb-0.5">
-                              PRODUCT AVAILABILITY STATUS
-                            </label>
-                            <p className="text-[11px] text-[#735659]">
-                              Marks item as available or visually unavailable on the client Menu.
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => updateMenuItem({ ...item, available: true, availability: true })}
-                              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-                                isAvail ? 'bg-emerald-600 text-white' : 'bg-[#EEE4DA] text-[#52393B] border border-[#D8C4AC]'
-                              }`}
-                            >
-                              <Check className="w-3.5 h-3.5" /> Available
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateMenuItem({ ...item, available: false, availability: false })}
-                              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-                                !isAvail ? 'bg-red-600 text-white' : 'bg-[#EEE4DA] text-[#52393B] border border-[#D8C4AC]'
-                              }`}
-                            >
-                              <X className="w-3.5 h-3.5" /> Out of Stock
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block mb-1">
+                            <label className="font-bold uppercase tracking-wider text-[10px] text-[#4D0E13] block mb-1">
                               PRODUCT NAME
                             </label>
                             <input
@@ -5638,7 +5586,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                             />
                           </div>
                           <div>
-                            <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block mb-1">
+                            <label className="font-bold uppercase tracking-wider text-[10px] text-[#4D0E13] block mb-1">
                               CATEGORY
                             </label>
                             <input
@@ -5648,16 +5596,60 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                               className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs text-[#2D161A]"
                             />
                           </div>
+                          <div>
+                            <label className="font-bold uppercase tracking-wider text-[10px] text-[#4D0E13] block mb-1">
+                              SECTION TAGLINE
+                            </label>
+                            <input
+                              type="text"
+                              value={item.tagline || ''}
+                              onChange={(e) => updateMenuItem({ ...item, tagline: e.target.value })}
+                              placeholder="e.g. Signature Oven Loaves"
+                              className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs text-[#2D161A]"
+                            />
+                          </div>
                         </div>
 
-                        {(item.basePrice !== undefined || item.id.startsWith('item_custom_')) && (
+                        <div>
+                          <label className="font-bold uppercase tracking-wider text-[10px] text-[#4D0E13] block mb-1">
+                            DESCRIPTION
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={item.description}
+                            onChange={(e) => updateMenuItem({ ...item, description: e.target.value })}
+                            className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs text-[#2D161A]"
+                          />
+                        </div>
+
+                        {(item.id === 'item_cake_slices' || item.id === 'item_cake_tubs' || !isCoreProduct) && (() => {
+                          const coverMediaKey = getMenuProductMediaKey(item.id);
+                          return (
+                            <div className="rounded-xl border border-[#D8C4AC] bg-white p-3 space-y-1.5">
+                              <strong className="font-bold uppercase tracking-wider text-[10px] text-[#4D0E13] block">
+                                {item.name} — Product Cover Photograph (Optional)
+                              </strong>
+                              <AdminOptionPhotoControl
+                                label={`${item.name} Display Photo`}
+                                imageUrl={catalogMedia[coverMediaKey]}
+                                onUpload={(dataUrl) => setCatalogMediaPhoto(coverMediaKey, dataUrl)}
+                                onRemove={() => removeCatalogMediaPhoto(coverMediaKey)}
+                                onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                compact
+                              />
+                            </div>
+                          );
+                        })()}
+
+                        {/* Custom Product Base Price */}
+                        {!isCoreProduct && (
                           <div className="p-3.5 rounded-xl border border-[#D8C4AC] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div>
                               <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
                                 BASE / STARTING PRICE (₦)
                               </label>
                               <p className="text-[11px] text-[#735659]">
-                                Edit starting price for this treat; variant-specific prices are editable below.
+                                Default price if no variant-specific price is selected.
                               </p>
                             </div>
                             <input
@@ -5672,72 +5664,113 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                           </div>
                         )}
 
-                        <div>
-                          <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block mb-1">
-                            SECTION TAGLINE (KICKER ABOVE TITLE)
-                          </label>
-                          <input
-                            type="text"
-                            value={item.tagline || ''}
-                            onChange={(e) => updateMenuItem({ ...item, tagline: e.target.value })}
-                            placeholder="e.g. Signature Oven Loaves"
-                            className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs text-[#2D161A]"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block mb-1">
-                            DESCRIPTION
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={item.description}
-                            onChange={(e) => updateMenuItem({ ...item, description: e.target.value })}
-                            className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs text-[#2D161A]"
-                          />
-                        </div>
-
-                        {item.sizeOptions && item.sizeOptions.length > 0 && (
-                          <div className="space-y-2 p-3.5 rounded-xl border border-[#D8C4AC] bg-white">
-                            <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
-                              SIZE / PORTION PRICING & STOCK AVAILABILITY
-                            </label>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {item.sizeOptions.map((opt) => {
-                                const isOptAvail = item.sizeAvailability?.[opt] !== false;
-                                const hasDirectPrice = item.priceMatrix?.[opt] !== undefined;
-                                return (
-                                  <div key={opt} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#EEE4DA] border border-[#D8C4AC]">
-                                    <span className="text-xs font-medium text-[#2D161A]">{opt}</span>
-                                    <div className="flex items-center gap-2">
-                                      {hasDirectPrice && (
-                                        <input
-                                          type="number"
-                                          min={0}
-                                          value={item.priceMatrix?.[opt] ?? 0}
-                                          onChange={(e) =>
-                                            handleUpdateMenuPriceKey(item.id, opt, parseInt(e.target.value, 10) || 0)
-                                          }
-                                          className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1 font-mono text-xs font-bold text-[#4D0E13] text-right"
-                                        />
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          updateMenuItem({
-                                            ...item,
-                                            sizeAvailability: { ...(item.sizeAvailability || {}), [opt]: !isOptAvail }
-                                          })
-                                        }
-                                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                                          isOptAvail
-                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                            : 'bg-red-100 text-red-800 border border-red-300'
-                                        }`}
-                                      >
-                                        {isOptAvail ? 'In Stock' : 'Out of Stock'}
-                                      </button>
+                        {/* SPECIALTY EDITOR: CUPCAKES */}
+                        {item.id === 'item_cupcakes' && (
+                          <div className="space-y-4">
+                            <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                              <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                                Cupcake Size Availability &amp; Pack Pricing
+                              </strong>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {(['Mini Size', 'Big Size'] as const).map((sz) => {
+                                  const szAvail = item.sizeAvailability?.[sz] !== false;
+                                  return (
+                                    <div key={sz} className="flex items-center justify-between rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 px-3 py-2">
+                                      <span className={`font-semibold ${szAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>{sz}</span>
+                                      {renderAvailBtn(szAvail, () =>
+                                        updateMenuItem({
+                                          ...item,
+                                          sizeAvailability: { ...(item.sizeAvailability || {}), [sz]: !szAvail }
+                                        })
+                                      , true)}
                                     </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                                {[
+                                  { key: 'Mini Size · 6', label: 'Mini · Pack of 6', fallback: 4500 },
+                                  { key: 'Mini Size · 12', label: 'Mini · Pack of 12', fallback: 8500 },
+                                  { key: 'Big Size · 6', label: 'Big · Pack of 6', fallback: 7500 },
+                                  { key: 'Big Size · 12', label: 'Big · Pack of 12', fallback: 14000 },
+                                  { key: 'third_flavor_fee', label: '3rd Flavor Extra Fee', fallback: 2000 }
+                                ].map((pk) => (
+                                  <div key={pk.key} className="rounded-xl border border-[#C8A49F] bg-[#F6EFEA]/60 p-2.5 space-y-1">
+                                    <span className="font-semibold text-[#4D0E13] block text-[11px]">{pk.label}</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={item.priceMatrix?.[pk.key] ?? pk.fallback}
+                                      onChange={(e) =>
+                                        handleUpdateMenuPriceKey('item_cupcakes', pk.key, parseInt(e.target.value, 10) || 0)
+                                      }
+                                      className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#2D161A]"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* SPECIALTY EDITOR: CHIN CHIN */}
+                        {item.id === 'item_chin_chin' && (
+                          <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                            <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                              Chin Chin Pack &amp; Bottle Pricing &amp; Availability
+                            </strong>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {(['Pack', 'Bottle'] as const).map((sz) => {
+                                const szAvail = item.sizeAvailability?.[sz] !== false;
+                                return (
+                                  <div key={sz} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <strong className={`text-sm ${szAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
+                                        Chin Chin ({sz})
+                                      </strong>
+                                      {renderAvailBtn(szAvail, () =>
+                                        updateMenuItem({
+                                          ...item,
+                                          sizeAvailability: { ...(item.sizeAvailability || {}), [sz]: !szAvail }
+                                        })
+                                      , true)}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[#735659]">Price (₦):</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={item.priceMatrix?.[sz] ?? (sz === 'Pack' ? 1500 : 4000)}
+                                        onChange={(e) =>
+                                          handleUpdateMenuPriceKey('item_chin_chin', sz, parseInt(e.target.value, 10) || 0)
+                                        }
+                                        className="w-28 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                      />
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={
+                                        item.optionDescriptions?.[sz] ??
+                                        (sz === 'Pack'
+                                          ? 'Sealed snack pack for personal craving'
+                                          : 'Airtight pantry jar with ribbon finish')
+                                      }
+                                      onChange={(e) => handleUpdateOptionDescription('item_chin_chin', sz, e.target.value)}
+                                      placeholder={`Tagline for ${sz}...`}
+                                      className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B]"
+                                    />
+                                    <AdminOptionPhotoControl
+                                      label={`Chin Chin (${sz})`}
+                                      imageUrl={catalogMedia[getMenuOptionMediaKey('item_chin_chin', sz)]}
+                                      onUpload={(dataUrl) =>
+                                        setCatalogMediaPhoto(getMenuOptionMediaKey('item_chin_chin', sz), dataUrl)
+                                      }
+                                      onRemove={() =>
+                                        removeCatalogMediaPhoto(getMenuOptionMediaKey('item_chin_chin', sz))
+                                      }
+                                      onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                      compact
+                                    />
                                   </div>
                                 );
                               })}
@@ -5745,29 +5778,559 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                           </div>
                         )}
 
+                        {/* SPECIALTY EDITOR: SMALL CHOPS */}
+                        {item.id === 'item_small_chops' && (
+                          <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                            <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                              Small Chops Pack Pricing &amp; Availability (Mini, Midi, Tray)
+                            </strong>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              {SMALL_CHOPS_SIZES.map((sc) => {
+                                const scAvail =
+                                  item.sizeAvailability?.[sc.id] !== false &&
+                                  item.sizeAvailability?.[sc.name] !== false;
+                                return (
+                                  <div key={sc.id} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <strong className={`${scAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
+                                        {sc.name}
+                                      </strong>
+                                      {renderAvailBtn(scAvail, () =>
+                                        updateMenuItem({
+                                          ...item,
+                                          sizeAvailability: {
+                                            ...(item.sizeAvailability || {}),
+                                            [sc.id]: !scAvail,
+                                            [sc.name]: !scAvail
+                                          }
+                                        })
+                                      , true)}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[#735659]">Price (₦):</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={item.priceMatrix?.[sc.name] ?? sc.price}
+                                        onChange={(e) =>
+                                          handleUpdateMenuPriceKey('item_small_chops', sc.name, parseInt(e.target.value, 10) || 0)
+                                        }
+                                        className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                      />
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={
+                                        item.optionDescriptions?.[sc.id] ??
+                                        item.optionDescriptions?.[sc.name] ??
+                                        sc.desc
+                                      }
+                                      onChange={(e) => handleUpdateOptionDescription('item_small_chops', sc.id, e.target.value)}
+                                      placeholder={`Tagline for ${sc.name}...`}
+                                      className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
+                                    />
+                                    <AdminOptionPhotoControl
+                                      label={sc.name}
+                                      imageUrl={catalogMedia[getMenuOptionMediaKey('item_small_chops', sc.id)]}
+                                      onUpload={(dataUrl) =>
+                                        setCatalogMediaPhoto(getMenuOptionMediaKey('item_small_chops', sc.id), dataUrl)
+                                      }
+                                      onRemove={() =>
+                                        removeCatalogMediaPhoto(getMenuOptionMediaKey('item_small_chops', sc.id))
+                                      }
+                                      onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                      compact
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* SPECIALTY EDITOR: PEPPERED PROTEIN */}
+                        {item.id === 'item_peppered_protein' && (
+                          <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                            <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                              Peppered Protein Portions &amp; Pricing (Midi &amp; Tray)
+                            </strong>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {(['Midi', 'Tray'] as const).map((sz) => {
+                                const szAvail = item.sizeAvailability?.[sz] !== false;
+                                return (
+                                  <div key={sz} className="flex items-center justify-between rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 px-3 py-2">
+                                    <span className={`font-semibold ${szAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
+                                      {sz} Portion Size
+                                    </span>
+                                    {renderAvailBtn(szAvail, () =>
+                                      updateMenuItem({
+                                        ...item,
+                                        sizeAvailability: { ...(item.sizeAvailability || {}), [sz]: !szAvail }
+                                      })
+                                    , true)}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                              {PEPPERED_PROTEIN_ITEMS.map((p) => {
+                                const midiKey = `${p.id}_midi`;
+                                const trayKey = `${p.id}_tray`;
+                                const avail = item.optionAvailability?.[p.id] !== false;
+                                return (
+                                  <div key={p.id} className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <strong className={`font-serif text-sm ${avail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
+                                        {p.name}
+                                      </strong>
+                                      {renderAvailBtn(avail, () =>
+                                        handleToggleOptionAvail('item_peppered_protein', [p.id, p.name], !avail)
+                                      , true)}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[#735659]">Midi (₦):</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={item.priceMatrix?.[midiKey] ?? p.midiPrice}
+                                        onChange={(e) =>
+                                          handleUpdateMenuPriceKey('item_peppered_protein', midiKey, parseInt(e.target.value, 10) || 0)
+                                        }
+                                        className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                      />
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[#735659]">Tray (₦):</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={item.priceMatrix?.[trayKey] ?? p.trayPrice}
+                                        onChange={(e) =>
+                                          handleUpdateMenuPriceKey('item_peppered_protein', trayKey, parseInt(e.target.value, 10) || 0)
+                                        }
+                                        className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                      />
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={
+                                        item.optionDescriptions?.[p.id] ??
+                                        item.optionDescriptions?.[p.name] ??
+                                        p.desc
+                                      }
+                                      onChange={(e) => handleUpdateOptionDescription('item_peppered_protein', p.id, e.target.value)}
+                                      placeholder={`Tagline for ${p.name}...`}
+                                      className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
+                                    />
+                                    <AdminOptionPhotoControl
+                                      label={p.name}
+                                      imageUrl={catalogMedia[getMenuOptionMediaKey('item_peppered_protein', p.id)]}
+                                      onUpload={(dataUrl) =>
+                                        setCatalogMediaPhoto(getMenuOptionMediaKey('item_peppered_protein', p.id), dataUrl)
+                                      }
+                                      onRemove={() =>
+                                        removeCatalogMediaPhoto(getMenuOptionMediaKey('item_peppered_protein', p.id))
+                                      }
+                                      onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                      compact
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* SPECIALTY EDITOR: MINI PIES */}
+                        {item.id === 'item_mini_pies' && (() => {
+                          const meatAvail = item.optionAvailability?.['meat_pie'] !== false;
+                          const chickenAvail = item.optionAvailability?.['chicken_pie'] !== false;
+                          const comboAvail = item.optionAvailability?.['combo_10'] !== false;
+                          return (
+                            <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                              <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                                Mini Pies Pricing &amp; Availability (Meatpie, Chicken Pie &amp; Duo Combo)
+                              </strong>
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <strong className={`text-sm ${meatAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>Mini Meatpie</strong>
+                                    {renderAvailBtn(meatAvail, () =>
+                                      handleToggleOptionAvail('item_mini_pies', ['meat_pie', 'Mini Meatpie'], !meatAvail)
+                                    , true)}
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span>Pack of 6 (₦):</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={item.priceMatrix?.['meat_pie_6'] ?? 4000}
+                                      onChange={(e) => handleUpdateMiniPiePrice('meat_pie_6', parseInt(e.target.value, 10) || 0)}
+                                      className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span>Pack of 12 (₦):</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={item.priceMatrix?.['meat_pie_12'] ?? 7500}
+                                      onChange={(e) => handleUpdateMiniPiePrice('meat_pie_12', parseInt(e.target.value, 10) || 0)}
+                                      className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                    />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={
+                                      item.optionDescriptions?.['meat'] ??
+                                      'Flaky golden pastry parcels generously filled with savory minced beef, potatoes, and aromatic herbs.'
+                                    }
+                                    onChange={(e) => handleUpdateOptionDescription('item_mini_pies', 'meat', e.target.value)}
+                                    placeholder="Meatpie tagline..."
+                                    className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
+                                  />
+                                  <AdminOptionPhotoControl
+                                    label="Mini Meatpie"
+                                    imageUrl={catalogMedia[getMenuOptionMediaKey('item_mini_pies', 'meat')]}
+                                    onUpload={(dataUrl) =>
+                                      setCatalogMediaPhoto(getMenuOptionMediaKey('item_mini_pies', 'meat'), dataUrl)
+                                    }
+                                    onRemove={() =>
+                                      removeCatalogMediaPhoto(getMenuOptionMediaKey('item_mini_pies', 'meat'))
+                                    }
+                                    onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                    compact
+                                  />
+                                </div>
+
+                                <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <strong className={`text-sm ${chickenAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>Mini Chicken Pie</strong>
+                                    {renderAvailBtn(chickenAvail, () =>
+                                      handleToggleOptionAvail('item_mini_pies', ['chicken_pie', 'Mini Chicken Pie'], !chickenAvail)
+                                    , true)}
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span>Pack of 6 (₦):</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={item.priceMatrix?.['chicken_pie_6'] ?? 4500}
+                                      onChange={(e) => handleUpdateMiniPiePrice('chicken_pie_6', parseInt(e.target.value, 10) || 0)}
+                                      className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span>Pack of 12 (₦):</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={item.priceMatrix?.['chicken_pie_12'] ?? 8500}
+                                      onChange={(e) => handleUpdateMiniPiePrice('chicken_pie_12', parseInt(e.target.value, 10) || 0)}
+                                      className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                    />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={
+                                      item.optionDescriptions?.['chicken'] ??
+                                      'Crispy butter crust stuffed with succulent spiced diced chicken breast, carrots, and potatoes.'
+                                    }
+                                    onChange={(e) => handleUpdateOptionDescription('item_mini_pies', 'chicken', e.target.value)}
+                                    placeholder="Chicken Pie tagline..."
+                                    className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
+                                  />
+                                  <AdminOptionPhotoControl
+                                    label="Mini Chicken Pie"
+                                    imageUrl={catalogMedia[getMenuOptionMediaKey('item_mini_pies', 'chicken')]}
+                                    onUpload={(dataUrl) =>
+                                      setCatalogMediaPhoto(getMenuOptionMediaKey('item_mini_pies', 'chicken'), dataUrl)
+                                    }
+                                    onRemove={() =>
+                                      removeCatalogMediaPhoto(getMenuOptionMediaKey('item_mini_pies', 'chicken'))
+                                    }
+                                    onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                    compact
+                                  />
+                                </div>
+
+                                <div className="rounded-2xl border border-[#C8A49F] bg-[#F6EFEA] p-3.5 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <strong className={`text-sm ${comboAvail ? 'text-[#4D0E13]' : 'text-gray-400 line-through'}`}>Duo Combo (10)</strong>
+                                    {renderAvailBtn(comboAvail, () =>
+                                      handleToggleOptionAvail('item_mini_pies', ['combo_10'], !comboAvail)
+                                    , true)}
+                                  </div>
+                                  <p className="text-[11px] text-[#735659]">5 Chicken Pies + 5 Meatpies</p>
+                                  <div className="flex items-center justify-between">
+                                    <span>Combo Price (₦):</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={item.priceMatrix?.['pie_combo_10'] ?? 6500}
+                                      onChange={(e) => handleUpdateMiniPiePrice('pie_combo_10', parseInt(e.target.value, 10) || 0)}
+                                      className="w-24 rounded-lg border border-[#C8A49F] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                                    />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={
+                                      item.optionDescriptions?.['combo'] ??
+                                      'The best of both worlds: 5x Mini Chicken Pies + 5x Mini Meatpies in a celebratory box.'
+                                    }
+                                    onChange={(e) => handleUpdateOptionDescription('item_mini_pies', 'combo', e.target.value)}
+                                    placeholder="Duo Combo tagline..."
+                                    className="w-full rounded-lg border border-[#C8A49F] bg-white px-2 py-1 text-[11px] text-[#52393B]"
+                                  />
+                                  <AdminOptionPhotoControl
+                                    label="Chicken & Meat Pie Combo"
+                                    imageUrl={catalogMedia[getMenuOptionMediaKey('item_mini_pies', 'combo')]}
+                                    onUpload={(dataUrl) =>
+                                      setCatalogMediaPhoto(getMenuOptionMediaKey('item_mini_pies', 'combo'), dataUrl)
+                                    }
+                                    onRemove={() =>
+                                      removeCatalogMediaPhoto(getMenuOptionMediaKey('item_mini_pies', 'combo'))
+                                    }
+                                    onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                    compact
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* SPECIALTY EDITOR: PLAIN CAKES INCHES & PRICE MATRIX */}
+                        {item.id === 'item_plain_cakes' && (() => {
+                          const plainFlavors = item.flavorOptions || CAKE_FLAVORS;
+                          const inchList = item.inchesOptions || [5, 6, 7, 8, 9, 10, 12, 14];
+                          const activeFlav = plainFlavors.includes(adminPlainFlavor) ? adminPlainFlavor : plainFlavors[0] || 'Vanilla';
+                          return (
+                            <div className="space-y-4">
+                              <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-2.5">
+                                <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                                  Inch Size Availability (5&quot;–14&quot;)
+                                </strong>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                  {inchList.map((inch) => {
+                                    const isInchAvail = item.sizeAvailability?.[String(inch)] !== false;
+                                    return (
+                                      <div key={inch} className="flex items-center justify-between p-2 rounded-lg bg-[#EEE4DA] border border-[#D8C4AC]">
+                                        <span className="font-medium text-[#2D161A]">{inch}&quot;</span>
+                                        {renderAvailBtn(isInchAvail, () =>
+                                          updateMenuItem({
+                                            ...item,
+                                            sizeAvailability: { ...(item.sizeAvailability || {}), [String(inch)]: !isInchAvail }
+                                          })
+                                        , true)}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                  <div>
+                                    <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                                      Plain Cakes Base Pricing Matrix (5&quot; to 14&quot;)
+                                    </strong>
+                                    <span className="text-[11px] text-[#735659]">
+                                      Select flavor &amp; shape to customize every inch price.
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <select
+                                      value={activeFlav}
+                                      onChange={(e) => setAdminPlainFlavor(e.target.value)}
+                                      className="rounded-xl border border-[#D8C4AC] bg-white p-2 font-semibold text-[#2D161A]"
+                                    >
+                                      {plainFlavors.map((fl) => (
+                                        <option key={fl} value={fl}>{fl}</option>
+                                      ))}
+                                    </select>
+                                    <div className="flex rounded-xl border border-[#D8C4AC] overflow-hidden">
+                                      {(['Circle', 'Square'] as const).map((sh) => (
+                                        <button
+                                          key={sh}
+                                          type="button"
+                                          onClick={() => setAdminPlainShape(sh)}
+                                          className={`px-3 py-2 font-bold ${
+                                            adminPlainShape === sh
+                                              ? 'bg-[#4D0E13] text-white'
+                                              : 'bg-white text-[#52393B]'
+                                          }`}
+                                        >
+                                          {sh}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                  {inchList.map((inch) => {
+                                    const key = `${adminPlainShape} · ${inch} · ${activeFlav}`;
+                                    const currentVal = item.priceMatrix?.[key] ?? getPlainCakePrice(inch, activeFlav, adminPlainShape);
+                                    return (
+                                      <div key={inch} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 space-y-1.5">
+                                        <span className="font-bold text-[#2D161A] block text-[11px]">
+                                          {adminPlainShape} {inch}&quot; ({activeFlav})
+                                        </span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={currentVal}
+                                          onChange={(e) =>
+                                            handleUpdateMenuPriceKey('item_plain_cakes', key, parseInt(e.target.value, 10) || 0)
+                                          }
+                                          className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13]"
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* SPECIALTY EDITOR: CAKE LOAF SIZES & MATRIX */}
+                        {item.id === 'item_cake_loaf' && (() => {
+                          const loafFlavors = item.flavorOptions || CAKE_LOAF_FLAVORS;
+                          const loafSizes = item.inchesOptions || [...CAKE_LOAF_SIZES];
+                          const activeFlav = loafFlavors.includes(adminLoafFlavor)
+                            ? adminLoafFlavor
+                            : loafFlavors[0] || 'Vanilla';
+                          const slug = activeFlav.toLowerCase().replace(/[^a-z0-9]/g, '_');
+                          const isFlavorAvail =
+                            item.optionAvailability?.[activeFlav] !== false &&
+                            item.optionAvailability?.[slug] !== false;
+                          return (
+                            <div className="space-y-4">
+                              <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-2.5">
+                                <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                                  Loaf Size Availability (6&quot;, 7&quot;, 8&quot;)
+                                </strong>
+                                <div className="grid grid-cols-3 gap-2">
+                                  {loafSizes.map((sz) => {
+                                    const isSizeAvail = item.sizeAvailability?.[String(sz)] !== false;
+                                    return (
+                                      <div key={sz} className="flex items-center justify-between p-2 rounded-lg bg-[#EEE4DA] border border-[#D8C4AC]">
+                                        <span className="font-medium text-[#2D161A]">Size {sz}&quot;</span>
+                                        {renderAvailBtn(isSizeAvail, () =>
+                                          updateMenuItem({
+                                            ...item,
+                                            sizeAvailability: { ...(item.sizeAvailability || {}), [String(sz)]: !isSizeAvail }
+                                          })
+                                        , true)}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="rounded-xl border border-[#D8C4AC] bg-white p-4 space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                  <div>
+                                    <strong className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
+                                      Cake Loaf Pricing &amp; Size-Combo Availability (6&quot;, 7&quot;, 8&quot;)
+                                    </strong>
+                                    <span className="text-[11px] text-[#735659]">
+                                      Pick any flavor to edit its 6&quot;, 7&quot;, and 8&quot; prices or mark any size combo Not available.
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <select
+                                      value={activeFlav}
+                                      onChange={(e) => setAdminLoafFlavor(e.target.value)}
+                                      className="rounded-xl border border-[#D8C4AC] bg-white p-2 font-semibold text-[#2D161A]"
+                                    >
+                                      {loafFlavors.map((fl) => (
+                                        <option key={fl} value={fl}>{fl}</option>
+                                      ))}
+                                    </select>
+                                    {renderAvailBtn(isFlavorAvail, () =>
+                                      updateMenuItem({
+                                        ...item,
+                                        optionAvailability: {
+                                          ...(item.optionAvailability || {}),
+                                          [activeFlav]: !isFlavorAvail,
+                                          [slug]: !isFlavorAvail
+                                        }
+                                      })
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                  {loafSizes.map((sz) => {
+                                    const key = `${sz} · ${activeFlav}`;
+                                    const currentVal = item.priceMatrix?.[key] ?? getCakeLoafPrice(sz, activeFlav);
+                                    const isSizeAvail = item.sizeAvailability?.[String(sz)] !== false;
+                                    const isComboAvail = item.optionAvailability?.[key] !== false && isSizeAvail && isFlavorAvail;
+                                    return (
+                                      <div key={sz} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-bold text-[#2D161A] text-[11px]">
+                                            Size {sz}&quot; ({activeFlav})
+                                          </span>
+                                          {renderAvailBtn(isComboAvail, () =>
+                                            updateMenuItem({
+                                              ...item,
+                                              optionAvailability: {
+                                                ...(item.optionAvailability || {}),
+                                                [key]: !(item.optionAvailability?.[key] !== false)
+                                              }
+                                            })
+                                          , true)}
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                          <span className="font-mono font-bold text-[#4D0E13]">₦</span>
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            value={currentVal}
+                                            onChange={(e) =>
+                                              handleUpdateMenuPriceKey('item_cake_loaf', key, parseInt(e.target.value, 10) || 0)
+                                            }
+                                            className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13]"
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* FLAVOR LIST: PRICING, AVAILABILITY & TAGLINES (for flavored products & custom products) */}
                         {(
                           (item.flavorOptions && item.flavorOptions.length > 0) ||
                           ['item_mini_banana_bread', 'item_cupcakes', 'item_cake_slices', 'item_cake_tubs', 'item_plain_cakes', 'item_cake_loaf'].includes(item.id) ||
-                          item.id.startsWith('item_custom_')
+                          !isCoreProduct
                         ) && (
-                          <div className="space-y-3 p-3.5 rounded-xl border border-[#D8C4AC] bg-white">
+                          <div className="space-y-3 p-4 rounded-xl border border-[#D8C4AC] bg-white">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13]">
-                                FLAVOR PRICING, STOCK &amp; DISCONTINUE ({item.flavorOptions?.length || 0})
+                                {item.id === 'item_cupcakes'
+                                  ? `FLAVORS · AVAILABILITY & TAGLINES (${item.flavorOptions?.length || 0})`
+                                  : `FLAVORS · PRICING, AVAILABILITY & TAGLINES (${item.flavorOptions?.length || 0})`}
                               </label>
                               <span className="text-[10px] text-[#735659]">
                                 {item.id === 'item_cupcakes'
-                                  ? '₦0 = Included in pack · Add surcharge > 0 if premium'
+                                  ? 'No extra flavor fee — 1st & 2nd included; 3rd uses editable fee above'
                                   : item.id === 'item_plain_cakes'
-                                  ? 'Edits 8" Circle base price (use Section 8 below for 5"–14")'
+                                  ? 'Price edits 8" Circle base (or use matrix above for 5"–14")'
                                   : item.id === 'item_cake_loaf'
-                                  ? 'Edits Size 6" price (use Section 8B below for Sizes 6", 7", 8")'
-                                  : 'Edit ₦ price, toggle stock, or discontinue flavors'}
+                                  ? 'Price edits Size 6" (or use matrix above for 6", 7", 8")'
+                                  : 'Edit ₦ price, toggle availability, or discontinue flavors'}
                               </span>
                             </div>
 
                             {item.flavorOptions && item.flavorOptions.length > 0 ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 {item.flavorOptions.map((fl) => {
                                   const key = fl.toLowerCase().replace(/[^a-z0-9]/g, '_');
                                   const priceKey = resolveFlavorPriceKey(item, fl);
@@ -5776,47 +6339,51 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                                     item.optionAvailability?.[fl] !== false &&
                                     item.optionAvailability?.[key] !== false &&
                                     item.optionAvailability?.[priceKey] !== false;
+                                  const defaultTagline =
+                                    item.id === 'item_mini_banana_bread'
+                                      ? BANANA_BREAD_FLAVORS.find((b) => b.name.toLowerCase() === fl.toLowerCase())?.desc ?? ''
+                                      : item.id === 'item_cake_slices'
+                                      ? CAKE_SLICE_FLAVORS.find((s) => s.name.toLowerCase() === fl.toLowerCase())?.desc ?? ''
+                                      : item.id === 'item_cake_tubs'
+                                      ? CAKE_TUB_FLAVORS.find((t) => t.name.toLowerCase() === fl.toLowerCase())?.desc ?? ''
+                                      : '';
                                   return (
-                                    <div key={fl} className="space-y-2 p-2.5 rounded-lg bg-[#EEE4DA] border border-[#D8C4AC]">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className={`text-xs font-medium truncate ${isFlAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
+                                    <div key={fl} className="space-y-2 p-3 rounded-xl bg-[#EEE4DA]/70 border border-[#D8C4AC]">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className={`font-semibold text-xs ${isFlAvail ? 'text-[#2D161A]' : 'text-gray-400 line-through'}`}>
                                           {fl}
                                         </span>
                                         <div className="flex items-center gap-1.5 shrink-0">
-                                          <div className="flex items-center gap-0.5">
-                                            <span className="text-[10px] font-mono text-[#735659]">₦</span>
-                                            <input
-                                              type="number"
-                                              min={0}
-                                              value={livePrice}
-                                              onChange={(e) =>
-                                                handleUpdateMenuPriceKey(item.id, priceKey, parseInt(e.target.value, 10) || 0)
-                                              }
-                                              className="w-20 rounded-lg border border-[#D8C4AC] bg-white px-1.5 py-1 font-mono text-xs font-bold text-[#4D0E13] text-right"
-                                              title={`Edit price for ${fl}`}
-                                            />
-                                          </div>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              updateMenuItem({
-                                                ...item,
-                                                optionAvailability: {
-                                                  ...(item.optionAvailability || {}),
-                                                  [fl]: !isFlAvail,
-                                                  [key]: !isFlAvail,
-                                                  [priceKey]: !isFlAvail
+                                          {item.id === 'item_cupcakes' ? (
+                                            <span className="rounded-md border border-[#D8C4AC] bg-white px-2 py-1 font-mono text-[10px] font-semibold text-[#735659]">
+                                              Included (₦0)
+                                            </span>
+                                          ) : (
+                                            <div className="flex items-center gap-0.5">
+                                              <span className="text-[10px] font-mono text-[#735659]">₦</span>
+                                              <input
+                                                type="number"
+                                                min={0}
+                                                value={livePrice}
+                                                onChange={(e) =>
+                                                  handleUpdateMenuPriceKey(item.id, priceKey, parseInt(e.target.value, 10) || 0)
                                                 }
-                                              })
-                                            }
-                                            className={`px-2 py-1 rounded-md text-[10px] font-bold transition ${
-                                              isFlAvail
-                                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                                : 'bg-red-100 text-red-800 border border-red-300'
-                                            }`}
-                                          >
-                                            {isFlAvail ? 'In Stock' : 'Out'}
-                                          </button>
+                                                className="w-20 rounded-lg border border-[#D8C4AC] bg-white px-1.5 py-1 font-mono text-xs font-bold text-[#4D0E13] text-right"
+                                                title={`Edit price for ${fl}`}
+                                              />
+                                            </div>
+                                          )}
+                                          {renderAvailBtn(isFlAvail, () =>
+                                            updateMenuItem({
+                                              ...item,
+                                              optionAvailability: {
+                                                ...(item.optionAvailability || {}),
+                                                [fl]: !isFlAvail,
+                                                [key]: !isFlAvail,
+                                                [priceKey]: !isFlAvail
+                                              }
+                                            })
+                                          , true)}
                                           <button
                                             type="button"
                                             onClick={() => handleDiscontinueFlavor(item.id, fl)}
@@ -5829,10 +6396,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                                       </div>
                                       <input
                                         type="text"
-                                        value={item.flavorDescriptions?.[fl] ?? ''}
+                                        value={item.flavorDescriptions?.[fl] ?? defaultTagline}
                                         onChange={(e) => handleUpdateFlavorDescription(item.id, fl, e.target.value)}
                                         placeholder={`Tagline for ${fl}...`}
-                                        className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B] placeholder-[#9D8580]"
+                                        className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1 text-[11px] text-[#52393B] placeholder-[#9D8580]"
+                                      />
+                                      <AdminOptionPhotoControl
+                                        label={`${item.name} · ${fl}`}
+                                        imageUrl={catalogMedia[getMenuOptionMediaKey(item.id, fl)]}
+                                        onUpload={(dataUrl) =>
+                                          setCatalogMediaPhoto(getMenuOptionMediaKey(item.id, fl), dataUrl)
+                                        }
+                                        onRemove={() =>
+                                          removeCatalogMediaPhoto(getMenuOptionMediaKey(item.id, fl))
+                                        }
+                                        onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                                        compact
                                       />
                                     </div>
                                   );
@@ -5851,17 +6430,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                                 placeholder="Enter new flavor name"
                                 className="flex-1 min-w-[160px] rounded-lg border border-[#D8C4AC] bg-[#EEE4DA]/60 px-3 py-1.5 text-xs text-[#2D161A] placeholder-[#9D8580]"
                               />
-                              <div className="flex items-center gap-1">
-                                <span className="text-xs font-mono text-[#4D0E13] font-bold">₦</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={newFlavorPrice}
-                                  onChange={(e) => setNewFlavorPrice(parseInt(e.target.value, 10) || 0)}
-                                  className="w-24 rounded-lg border border-[#D8C4AC] bg-white px-2 py-1.5 font-mono text-xs font-bold text-[#4D0E13] text-right"
-                                  placeholder="Price"
-                                />
-                              </div>
+                              {item.id !== 'item_cupcakes' && (
+                                <div className="flex items-center gap-1">
+                                  <span className="text-xs font-mono text-[#4D0E13] font-bold">₦</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={newFlavorPrice}
+                                    onChange={(e) => setNewFlavorPrice(parseInt(e.target.value, 10) || 0)}
+                                    className="w-24 rounded-lg border border-[#D8C4AC] bg-white px-2 py-1.5 font-mono text-xs font-bold text-[#4D0E13] text-right"
+                                    placeholder="Price"
+                                  />
+                                </div>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleAddFlavorToProduct(item.id)}
@@ -5874,82 +6455,41 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                           </div>
                         )}
 
-                        {(item.category === 'Plain Cakes' || item.category === 'Cake Loaves') && item.inchesOptions && (
-                          <div className="space-y-2 p-3.5 rounded-xl border border-[#D8C4AC] bg-white">
-                            <label className="font-bold uppercase tracking-wider text-[11px] text-[#4D0E13] block">
-                              INCHES STOCK AVAILABILITY
-                            </label>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                              {item.inchesOptions.map((inch) => {
-                                const isInchAvail = item.sizeAvailability?.[String(inch)] !== false;
-                                return (
-                                  <div key={inch} className="flex items-center justify-between p-2 rounded-lg bg-[#EEE4DA] border border-[#D8C4AC]">
-                                    <span className="text-xs font-medium text-[#2D161A]">{inch}"</span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateMenuItem({
-                                          ...item,
-                                          sizeAvailability: { ...(item.sizeAvailability || {}), [String(inch)]: !isInchAvail }
-                                        })
-                                      }
-                                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                        isInchAvail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                                      }`}
-                                    >
-                                      {isInchAvail ? 'In Stock' : 'Out'}
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                        {!isCoreProduct && (
+                          <div className="pt-1 flex items-center justify-end gap-3">
+                            {confirmDeleteProdId === item.id ? (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    deleteMenuItem(item.id);
+                                    setConfirmDeleteProdId(null);
+                                    setExpandedItemId(null);
+                                    notify(`Removed ${item.name} from menu.`, 'info');
+                                  }}
+                                  className="rounded-lg bg-red-600 text-white px-3 py-1.5 text-xs font-bold"
+                                >
+                                  Confirm Remove
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteProdId(null)}
+                                  className="text-xs text-[#735659] underline"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteProdId(item.id)}
+                                className="text-xs text-red-600 hover:underline font-medium"
+                              >
+                                Remove Custom Product
+                              </button>
+                            )}
                           </div>
                         )}
-
-                        <div className="pt-2 flex items-center gap-4">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              notify(`Saved updates for ${item.name}!`, 'success');
-                              setExpandedItemId(null);
-                            }}
-                            className="rounded-xl bg-[#4D0E13] hover:bg-[#3D0A0F] text-white px-6 py-2.5 text-xs font-semibold transition"
-                          >
-                            Save Changes
-                          </button>
-
-                          {confirmDeleteProdId === item.id ? (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  deleteMenuItem(item.id);
-                                  setConfirmDeleteProdId(null);
-                                  setExpandedItemId(null);
-                                  notify(`Removed ${item.name} from menu.`, 'info');
-                                }}
-                                className="rounded-lg bg-red-600 text-white px-3 py-1.5 text-xs font-bold"
-                              >
-                                Confirm Remove
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteProdId(null)}
-                                className="text-xs text-[#735659] underline"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteProdId(item.id)}
-                              className="text-xs text-red-600 hover:underline font-medium"
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
                       </div>
                     )}
                   </div>
@@ -5958,884 +6498,311 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
             </div>
           </div>
 
-          {/* 1. MINI BANANA BREAD FLAVOR PRICING */}
-          {(() => {
-            const bbItem = menuItems.find((m) => m.id === 'item_mini_banana_bread');
-            const bbFlavors = bbItem?.flavorOptions || BANANA_BREAD_FLAVORS.map((f) => f.name);
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8C4AC] pb-3">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#4D0E13] font-bold">
-                      Direct Price Editor
-                    </span>
-                    <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                      1. Mini Banana Bread Flavor Pricing (Per Loaf)
-                    </h3>
-                  </div>
-                  <span className="text-[11px] font-mono bg-[#F6EFEA] text-[#4D0E13] border border-[#C8A49F] px-3 py-1 rounded-full font-semibold">
-                    Live Storefront Pricing
-                  </span>
-                </div>
+          {/* 2. FROSTINGS PRICING, AVAILABILITY & DESCRIPTIONS */}
+          <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
+            <div className="border-b border-[#D8C4AC] pb-3">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
+                Cupcakes &amp; Custom Cakes
+              </span>
+              <h3 className="text-xl font-bold font-serif text-[#2D161A]">
+                Frostings · Pricing &amp; Availability
+              </h3>
+              <p className="text-xs text-[#735659] mt-0.5">
+                Set frosting extra fees (₦0 = Included), descriptions, and toggle between Available or Not available across Cupcakes, Custom Cake Studio, and Joint Checkout.
+              </p>
+            </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  {bbFlavors.map((fl) => {
-                    const priceKey = bbItem ? resolveFlavorPriceKey(bbItem, fl) : fl.toLowerCase().replace(/[^a-z0-9]/g, '_');
-                    const priceVal = bbItem ? resolveFlavorPriceValue(bbItem, fl) : 1500;
-                    const avail =
-                      bbItem?.optionAvailability?.[priceKey] !== false &&
-                      bbItem?.optionAvailability?.[fl] !== false;
-                    return (
-                      <div key={fl} className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2">
-                        <div className="flex items-center justify-between gap-1">
-                          <strong className="font-serif text-sm text-[#2D161A] truncate">{fl}</strong>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleOptionAvail('item_mini_banana_bread', [priceKey, fl], !avail)}
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                avail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                              }`}
-                            >
-                              {avail ? 'In Stock' : 'Out'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDiscontinueFlavor('item_mini_banana_bread', fl)}
-                              className="p-1 rounded border border-red-200 bg-white text-red-600 hover:bg-red-50"
-                              title={`Discontinue ${fl}`}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#735659]">Per Loaf (₦):</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={priceVal}
-                            onChange={(e) =>
-                              handleUpdateMenuPriceKey('item_mini_banana_bread', priceKey, parseInt(e.target.value, 10) || 0)
-                            }
-                            className="w-28 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          value={
-                            bbItem?.flavorDescriptions?.[fl] ??
-                            BANANA_BREAD_FLAVORS.find((b) => b.name.toLowerCase() === fl.toLowerCase())?.desc ??
-                            ''
-                          }
-                          onChange={(e) => handleUpdateFlavorDescription('item_mini_banana_bread', fl, e.target.value)}
-                          placeholder={`Tagline for ${fl}...`}
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B] placeholder-[#9D8580]"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 2 & 3. CAKE SLICES & CAKE TUBS PRICING */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {(() => {
-              const slicesItem = menuItems.find((m) => m.id === 'item_cake_slices');
-              const sliceFlavors = slicesItem?.flavorOptions || CAKE_SLICE_FLAVORS.map((s) => s.name);
-              return (
-                <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 shadow-xs space-y-4">
-                  <div className="border-b border-[#D8C4AC] pb-3">
-                    <h3 className="text-lg font-bold font-serif text-[#2D161A]">
-                      2. Cake Slices Pricing (Whipped Cream)
-                    </h3>
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    {sliceFlavors.map((fl) => {
-                      const priceKey = slicesItem ? resolveFlavorPriceKey(slicesItem, fl) : fl;
-                      const val = slicesItem ? resolveFlavorPriceValue(slicesItem, fl) : 2800;
-                      const avail =
-                        slicesItem?.optionAvailability?.[priceKey] !== false &&
-                        slicesItem?.optionAvailability?.[fl] !== false;
-                      return (
-                        <div key={fl} className="space-y-2 rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="font-semibold text-[#2D161A] truncate">{fl}</span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <input
-                                type="number"
-                                min={0}
-                                value={val}
-                                onChange={(e) =>
-                                  handleUpdateMenuPriceKey('item_cake_slices', priceKey, parseInt(e.target.value, 10) || 0)
-                                }
-                                className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleToggleOptionAvail('item_cake_slices', [priceKey, fl], !avail)}
-                                className={`px-2 py-1 rounded text-[10px] font-bold ${
-                                  avail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                                }`}
-                              >
-                                {avail ? 'In Stock' : 'Out'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDiscontinueFlavor('item_cake_slices', fl)}
-                                className="p-1.5 rounded border border-red-200 bg-white text-red-600 hover:bg-red-50"
-                                title={`Discontinue ${fl}`}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-                          <input
-                            type="text"
-                            value={
-                              slicesItem?.flavorDescriptions?.[fl] ??
-                              CAKE_SLICE_FLAVORS.find((s) => s.name.toLowerCase() === fl.toLowerCase())?.desc ??
-                              ''
-                            }
-                            onChange={(e) => handleUpdateFlavorDescription('item_cake_slices', fl, e.target.value)}
-                            placeholder={`Tagline for ${fl}...`}
-                            className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B] placeholder-[#9D8580]"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {(() => {
-              const tubsItem = menuItems.find((m) => m.id === 'item_cake_tubs');
-              const tubFlavors = tubsItem?.flavorOptions || CAKE_TUB_FLAVORS.map((t) => t.name);
-              return (
-                <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 shadow-xs space-y-4">
-                  <div className="border-b border-[#D8C4AC] pb-3">
-                    <h3 className="text-lg font-bold font-serif text-[#2D161A]">
-                      3. Cake Tubs Pricing (Whipped Cream)
-                    </h3>
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    {tubFlavors.map((fl) => {
-                      const priceKey = tubsItem ? resolveFlavorPriceKey(tubsItem, fl) : fl;
-                      const val = tubsItem ? resolveFlavorPriceValue(tubsItem, fl) : 3500;
-                      const avail =
-                        tubsItem?.optionAvailability?.[priceKey] !== false &&
-                        tubsItem?.optionAvailability?.[fl] !== false;
-                      return (
-                        <div key={fl} className="space-y-2 rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="font-semibold text-[#2D161A] truncate">{fl}</span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <input
-                                type="number"
-                                min={0}
-                                value={val}
-                                onChange={(e) =>
-                                  handleUpdateMenuPriceKey('item_cake_tubs', priceKey, parseInt(e.target.value, 10) || 0)
-                                }
-                                className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleToggleOptionAvail('item_cake_tubs', [priceKey, fl], !avail)}
-                                className={`px-2 py-1 rounded text-[10px] font-bold ${
-                                  avail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                                }`}
-                              >
-                                {avail ? 'In Stock' : 'Out'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDiscontinueFlavor('item_cake_tubs', fl)}
-                                className="p-1.5 rounded border border-red-200 bg-white text-red-600 hover:bg-red-50"
-                                title={`Discontinue ${fl}`}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-                          <input
-                            type="text"
-                            value={
-                              tubsItem?.flavorDescriptions?.[fl] ??
-                              CAKE_TUB_FLAVORS.find((t) => t.name.toLowerCase() === fl.toLowerCase())?.desc ??
-                              ''
-                            }
-                            onChange={(e) => handleUpdateFlavorDescription('item_cake_tubs', fl, e.target.value)}
-                            placeholder={`Tagline for ${fl}...`}
-                            className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B] placeholder-[#9D8580]"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* 4. CUPCAKES PACK PRICING & FLAVOR SURCHARGES */}
-          {(() => {
-            const cupItem = menuItems.find((m) => m.id === 'item_cupcakes');
-            const cupFlavors = cupItem?.flavorOptions || CAKE_FLAVORS;
-            const packKeys = [
-              { key: 'Mini Size · 6', label: 'Mini Size · Pack of 6', fallback: 4500 },
-              { key: 'Mini Size · 12', label: 'Mini Size · Pack of 12', fallback: 8500 },
-              { key: 'Big Size · 6', label: 'Big Size · Pack of 6', fallback: 7500 },
-              { key: 'Big Size · 12', label: 'Big Size · Pack of 12', fallback: 14000 },
-              { key: 'third_flavor_fee', label: '3rd Flavor Mix Extra Fee', fallback: 2000 }
-            ];
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-6">
-                <div className="border-b border-[#D8C4AC] pb-3">
-                  <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                    4. Cupcakes Pack Pricing &amp; Standalone Flavor Extra Fees
-                  </h3>
-                  <p className="text-xs text-[#735659] mt-0.5">
-                    Edit pack prices, the 3rd flavor fee, and optional per-flavor surcharges shown live to clients.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-                  {packKeys.map((pk) => (
-                    <div key={pk.key} className="rounded-xl border border-[#C8A49F] bg-[#F6EFEA]/60 p-3 space-y-1.5">
-                      <span className="font-semibold text-[#4D0E13] block">{pk.label}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={cupItem?.priceMatrix?.[pk.key] ?? pk.fallback}
-                        onChange={(e) =>
-                          handleUpdateMenuPriceKey('item_cupcakes', pk.key, parseInt(e.target.value, 10) || 0)
-                        }
-                        className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#2D161A]"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#4D0E13] block">
-                    Cupcake Flavor Surcharges (1st &amp; 2nd flavor picks only · 3rd flavor uses flat 3rd-Flavor Fee above · ₦0 = Included)
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
-                    {cupFlavors.map((fl) => {
-                      const fKey = `flavor_${fl}`;
-                      const avail = cupItem?.optionAvailability?.[fl] !== false;
-                      return (
-                        <div key={fl} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-2.5 space-y-1.5">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-semibold text-[#2D161A] truncate">{fl}</span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleOptionAvail('item_cupcakes', [fl], !avail)}
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                  avail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                                }`}
-                              >
-                                {avail ? 'On' : 'Off'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDiscontinueFlavor('item_cupcakes', fl)}
-                                className="p-0.5 rounded text-red-600 hover:bg-red-50"
-                                title={`Discontinue ${fl}`}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-                          <input
-                            type="number"
-                            min={0}
-                            value={cupItem?.priceMatrix?.[fKey] ?? 0}
-                            onChange={(e) =>
-                              handleUpdateMenuPriceKey('item_cupcakes', fKey, parseInt(e.target.value, 10) || 0)
-                            }
-                            className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13]"
-                          />
-                          <input
-                            type="text"
-                            value={cupItem?.flavorDescriptions?.[fl] ?? ''}
-                            onChange={(e) => handleUpdateFlavorDescription('item_cupcakes', fl, e.target.value)}
-                            placeholder={`Tagline for ${fl}...`}
-                            className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[10px] text-[#52393B] placeholder-[#9D8580]"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Cupcake Frosting Availability Controls (Strictly American Buttercream & Whipped Cream) */}
-                <div className="space-y-2.5 pt-2 border-t border-[#D8C4AC]">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#4D0E13] block">
-                      Cupcake &amp; Cake Frosting Availability
-                    </span>
-                    <p className="text-[11px] text-[#735659]">
-                      Mark either American Buttercream or Whipped Cream as Available or Not available across your menu &amp; cake forms.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    {FROSTING_OPTIONS.map((fr) => {
-                      const fKey = `frosting_${fr}`;
-                      const isAvail =
-                        cupItem?.optionAvailability?.[fKey] !== false &&
-                        cupItem?.optionAvailability?.[fr] !== false;
-                      return (
-                        <div
-                          key={fr}
-                          className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div>
-                            <strong className="text-[#2D161A] block">{fr}</strong>
-                            <span className={`text-[10px] font-bold ${isAvail ? 'text-emerald-700' : 'text-red-700'}`}>
-                              {isAvail ? 'Currently Available' : 'Currently Not available'}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleOptionAvail('item_cupcakes', [fKey, fr], true)}
-                              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-                                isAvail
-                                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
-                                  : 'bg-white text-[#52393B] border-[#D8C4AC] hover:bg-emerald-50'
-                              }`}
-                            >
-                              Available
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleOptionAvail('item_cupcakes', [fKey, fr], false)}
-                              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-                                !isAvail
-                                  ? 'bg-red-700 text-white border-red-700 shadow-2xs'
-                                  : 'bg-white text-[#52393B] border-[#D8C4AC] hover:bg-red-50'
-                              }`}
-                            >
-                              Not available
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 5. CHIN CHIN & SMALL CHOPS PRICING */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {(() => {
-              const chinItem = menuItems.find((m) => m.id === 'item_chin_chin');
-              return (
-                <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 shadow-xs space-y-4">
-                  <div className="border-b border-[#D8C4AC] pb-3">
-                    <h3 className="text-lg font-bold font-serif text-[#2D161A]">
-                      5A. Chin Chin Pricing
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    {(['Pack', 'Bottle'] as const).map((sz) => (
-                      <div key={sz} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2">
-                        <strong className="text-[#2D161A] block">Chin Chin ({sz})</strong>
-                        <input
-                          type="number"
-                          min={0}
-                          value={chinItem?.priceMatrix?.[sz] ?? (sz === 'Pack' ? 1500 : 4000)}
-                          onChange={(e) =>
-                            handleUpdateMenuPriceKey('item_chin_chin', sz, parseInt(e.target.value, 10) || 0)
-                          }
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white p-2 font-mono font-bold text-[#4D0E13]"
-                        />
-                        <input
-                          type="text"
-                          value={
-                            chinItem?.optionDescriptions?.[sz] ??
-                            (sz === 'Pack'
-                              ? 'Sealed snack pack for personal craving'
-                              : 'Airtight pantry jar with ribbon finish')
-                          }
-                          onChange={(e) => handleUpdateOptionDescription('item_chin_chin', sz, e.target.value)}
-                          placeholder={`Tagline for ${sz}...`}
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {(() => {
-              const chopsItem = menuItems.find((m) => m.id === 'item_small_chops');
-              return (
-                <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 shadow-xs space-y-4">
-                  <div className="border-b border-[#D8C4AC] pb-3">
-                    <h3 className="text-lg font-bold font-serif text-[#2D161A]">
-                      5B. Small Chops Pricing (Mini, Midi, Tray)
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    {SMALL_CHOPS_SIZES.map((sc) => (
-                      <div key={sc.id} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 space-y-2">
-                        <strong className="text-[#2D161A] block">{sc.name}</strong>
-                        <input
-                          type="number"
-                          min={0}
-                          value={chopsItem?.priceMatrix?.[sc.name] ?? sc.price}
-                          onChange={(e) =>
-                            handleUpdateMenuPriceKey('item_small_chops', sc.name, parseInt(e.target.value, 10) || 0)
-                          }
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13]"
-                        />
-                        <input
-                          type="text"
-                          value={
-                            chopsItem?.optionDescriptions?.[sc.id] ??
-                            chopsItem?.optionDescriptions?.[sc.name] ??
-                            sc.desc
-                          }
-                          onChange={(e) => handleUpdateOptionDescription('item_small_chops', sc.id, e.target.value)}
-                          placeholder={`Tagline for ${sc.name}...`}
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* 6. PEPPERED PROTEIN PRICING (MIDI & TRAY) */}
-          {(() => {
-            const protItem = menuItems.find((m) => m.id === 'item_peppered_protein');
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-4">
-                <div className="border-b border-[#D8C4AC] pb-3">
-                  <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                    6. Peppered Protein Pricing (Midi &amp; Tray Portions)
-                  </h3>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-                  {PEPPERED_PROTEIN_ITEMS.map((p) => {
-                    const midiKey = `${p.id}_midi`;
-                    const trayKey = `${p.id}_tray`;
-                    const avail = protItem?.optionAvailability?.[p.id] !== false;
-                    return (
-                      <div key={p.id} className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <strong className="font-serif text-sm text-[#2D161A]">{p.name}</strong>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleOptionAvail('item_peppered_protein', [p.id, p.name], !avail)}
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              avail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                            }`}
-                          >
-                            {avail ? 'In Stock' : 'Out'}
-                          </button>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#735659]">Midi (₦):</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={protItem?.priceMatrix?.[midiKey] ?? p.midiPrice}
-                            onChange={(e) =>
-                              handleUpdateMenuPriceKey('item_peppered_protein', midiKey, parseInt(e.target.value, 10) || 0)
-                            }
-                            className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                          />
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#735659]">Tray (₦):</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={protItem?.priceMatrix?.[trayKey] ?? p.trayPrice}
-                            onChange={(e) =>
-                              handleUpdateMenuPriceKey('item_peppered_protein', trayKey, parseInt(e.target.value, 10) || 0)
-                            }
-                            className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          value={
-                            protItem?.optionDescriptions?.[p.id] ??
-                            protItem?.optionDescriptions?.[p.name] ??
-                            p.desc
-                          }
-                          onChange={(e) => handleUpdateOptionDescription('item_peppered_protein', p.id, e.target.value)}
-                          placeholder={`Tagline for ${p.name}...`}
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 7. MINI PIES DIRECT PRICE & STOCK EDITOR (Chicken Pie, Meatpie & Combo Pack of 10) */}
-          {(() => {
-            const pieItem = menuItems.find((m) => m.id === 'item_mini_pies');
-            const meatAvail = pieItem?.optionAvailability?.['meat_pie'] !== false;
-            const chickenAvail = pieItem?.optionAvailability?.['chicken_pie'] !== false;
-            const comboAvail = pieItem?.optionAvailability?.['combo_10'] !== false;
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
-                <div className="border-b border-[#D8C4AC] pb-3">
-                  <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                    7. Mini Pies Pricing &amp; Stock (Chicken Pie, Meatpie &amp; Duo Combo Pack of 10)
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <strong className="text-sm font-bold text-[#2D161A]">Mini Meatpie</strong>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              {FROSTING_OPTIONS.map((fr) => {
+                const cupCfg = menuItems.find((m) => m.id === 'item_cupcakes');
+                const isAvail =
+                  customCakeAvailability.frostingAvailability?.[fr] !== false &&
+                  cupCfg?.optionAvailability?.[`frosting_${fr}`] !== false &&
+                  cupCfg?.optionAvailability?.[fr] !== false;
+                const priceVal =
+                  customCakeAvailability.frostingPrices?.[fr] ??
+                  cupCfg?.priceMatrix?.[`frosting_${fr}`] ??
+                  0;
+                const descVal =
+                  customCakeAvailability.frostingDescriptions?.[fr] ??
+                  (fr === 'American Buttercream'
+                    ? 'Velvety standard buttercream with rich, smooth piping stability'
+                    : 'Light dairy whipped coat, airy and subtly sweet');
+                return (
+                  <div
+                    key={fr}
+                    className={`rounded-2xl border p-4 space-y-3 transition ${
+                      isAvail
+                        ? 'border-[#D8C4AC] bg-[#EEE4DA]/60'
+                        : 'border-red-200 bg-red-50/40 opacity-85'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className={`font-serif text-base ${isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'}`}>
+                        {fr}
+                      </strong>
                       <button
                         type="button"
-                        onClick={() => handleToggleOptionAvail('item_mini_pies', ['meat_pie', 'Mini Meatpie'], !meatAvail)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          meatAvail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {meatAvail ? 'In Stock' : 'Out of Stock'}
-                      </button>
-                    </div>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span>Pack of 6 (₦):</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={pieItem?.priceMatrix?.['meat_pie_6'] ?? 4000}
-                          onChange={(e) => handleUpdateMiniPiePrice('meat_pie_6', parseInt(e.target.value, 10) || 0)}
-                          className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span>Pack of 12 (₦):</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={pieItem?.priceMatrix?.['meat_pie_12'] ?? 7500}
-                          onChange={(e) => handleUpdateMiniPiePrice('meat_pie_12', parseInt(e.target.value, 10) || 0)}
-                          className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                        />
-                      </div>
-                      <input
-                        type="text"
-                        value={
-                          pieItem?.optionDescriptions?.['meat'] ??
-                          'Flaky golden pastry parcels generously filled with savory minced beef, potatoes, and aromatic herbs.'
-                        }
-                        onChange={(e) => handleUpdateOptionDescription('item_mini_pies', 'meat', e.target.value)}
-                        placeholder="Meatpie tagline..."
-                        className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <strong className="text-sm font-bold text-[#2D161A]">Mini Chicken Pie</strong>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleOptionAvail('item_mini_pies', ['chicken_pie', 'Mini Chicken Pie'], !chickenAvail)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          chickenAvail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {chickenAvail ? 'In Stock' : 'Out of Stock'}
-                      </button>
-                    </div>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span>Pack of 6 (₦):</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={pieItem?.priceMatrix?.['chicken_pie_6'] ?? 4500}
-                          onChange={(e) => handleUpdateMiniPiePrice('chicken_pie_6', parseInt(e.target.value, 10) || 0)}
-                          className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span>Pack of 12 (₦):</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={pieItem?.priceMatrix?.['chicken_pie_12'] ?? 8500}
-                          onChange={(e) => handleUpdateMiniPiePrice('chicken_pie_12', parseInt(e.target.value, 10) || 0)}
-                          className="w-24 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                        />
-                      </div>
-                      <input
-                        type="text"
-                        value={
-                          pieItem?.optionDescriptions?.['chicken'] ??
-                          'Crispy butter crust stuffed with succulent spiced diced chicken breast, carrots, and potatoes.'
-                        }
-                        onChange={(e) => handleUpdateOptionDescription('item_mini_pies', 'chicken', e.target.value)}
-                        placeholder="Chicken Pie tagline..."
-                        className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2 py-1 text-[11px] text-[#52393B]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-[#C8A49F] bg-[#F6EFEA] p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <strong className="text-sm font-bold text-[#4D0E13]">Duo Combo (Pack of 10)</strong>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleOptionAvail('item_mini_pies', ['combo_10'], !comboAvail)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          comboAvail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {comboAvail ? 'In Stock' : 'Out of Stock'}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[#735659]">5 Chicken Pies + 5 Meatpies</p>
-                    <div className="flex items-center justify-between text-xs">
-                      <span>Combo Price (₦):</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={pieItem?.priceMatrix?.['pie_combo_10'] ?? 6500}
-                        onChange={(e) => handleUpdateMiniPiePrice('pie_combo_10', parseInt(e.target.value, 10) || 0)}
-                        className="w-24 rounded-lg border border-[#C8A49F] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      value={
-                        pieItem?.optionDescriptions?.['combo'] ??
-                        'The best of both worlds: 5x Mini Chicken Pies + 5x Mini Meatpies in a celebratory box.'
-                      }
-                      onChange={(e) => handleUpdateOptionDescription('item_mini_pies', 'combo', e.target.value)}
-                      placeholder="Duo Combo tagline..."
-                      className="w-full rounded-lg border border-[#C8A49F] bg-white px-2 py-1 text-[11px] text-[#52393B]"
-                    />
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 8. PLAIN CAKES BASE PRICING MATRIX BY FLAVOR & INCHES */}
-          {(() => {
-            const plainItem = menuItems.find((m) => m.id === 'item_plain_cakes');
-            const plainFlavors = plainItem?.flavorOptions || CAKE_FLAVORS;
-            const inchList = plainItem?.inchesOptions || [5, 6, 7, 8, 9, 10, 12, 14];
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#D8C4AC] pb-4">
-                  <div>
-                    <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                      8. Plain Cakes Base Pricing Matrix (5" to 14")
-                    </h3>
-                    <p className="text-xs text-[#735659] mt-0.5">
-                      Pick a flavor and shape to edit base prices per inch on the Plain Cakes builder.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <select
-                      value={plainFlavors.includes(adminPlainFlavor) ? adminPlainFlavor : plainFlavors[0] || 'Vanilla'}
-                      onChange={(e) => setAdminPlainFlavor(e.target.value)}
-                      className="rounded-xl border border-[#D8C4AC] bg-white p-2 font-semibold text-[#2D161A]"
-                    >
-                      {plainFlavors.map((fl) => (
-                        <option key={fl} value={fl}>{fl}</option>
-                      ))}
-                    </select>
-                    <div className="flex rounded-xl border border-[#D8C4AC] overflow-hidden">
-                      {(['Circle', 'Square'] as const).map((sh) => (
-                        <button
-                          key={sh}
-                          type="button"
-                          onClick={() => setAdminPlainShape(sh)}
-                          className={`px-3 py-2 font-bold ${
-                            adminPlainShape === sh
-                              ? 'bg-[#4D0E13] text-white'
-                              : 'bg-white text-[#52393B]'
-                          }`}
-                        >
-                          {sh}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  {inchList.map((inch) => {
-                    const activeFlav = plainFlavors.includes(adminPlainFlavor) ? adminPlainFlavor : plainFlavors[0] || 'Vanilla';
-                    const key = `${adminPlainShape} · ${inch} · ${activeFlav}`;
-                    const currentVal = plainItem?.priceMatrix?.[key] ?? getPlainCakePrice(inch, activeFlav, adminPlainShape);
-                    return (
-                      <div key={inch} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 space-y-1.5">
-                        <span className="font-bold text-[#2D161A] block">
-                          {adminPlainShape} {inch}" ({activeFlav})
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={currentVal}
-                          onChange={(e) =>
-                            handleUpdateMenuPriceKey('item_plain_cakes', key, parseInt(e.target.value, 10) || 0)
-                          }
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13]"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 8B. CAKE LOAF PRICING & AVAILABILITY MATRIX (SIZES 6", 7", 8") */}
-          {(() => {
-            const loafItem = menuItems.find((m) => m.id === 'item_cake_loaf');
-            const loafFlavors = loafItem?.flavorOptions || CAKE_LOAF_FLAVORS;
-            const loafSizes = loafItem?.inchesOptions || [...CAKE_LOAF_SIZES];
-            const activeFlav = loafFlavors.includes(adminLoafFlavor)
-              ? adminLoafFlavor
-              : loafFlavors[0] || 'Vanilla';
-            const slug = activeFlav.toLowerCase().replace(/[^a-z0-9]/g, '_');
-            const isFlavorAvail =
-              loafItem?.optionAvailability?.[activeFlav] !== false &&
-              loafItem?.optionAvailability?.[slug] !== false;
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#D8C4AC] pb-4">
-                  <div>
-                    <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                      8B. Cake Loaf Pricing &amp; Availability Matrix (6&quot;, 7&quot;, 8&quot;)
-                    </h3>
-                    <p className="text-xs text-[#735659] mt-0.5">
-                      Pick a flavor to edit prices for Size 6&quot;, 7&quot;, and 8&quot;, or mark any flavor/size combo as &quot;Not available&quot;.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <select
-                      value={activeFlav}
-                      onChange={(e) => setAdminLoafFlavor(e.target.value)}
-                      className="rounded-xl border border-[#D8C4AC] bg-white p-2 font-semibold text-[#2D161A]"
-                    >
-                      {loafFlavors.map((fl) => (
-                        <option key={fl} value={fl}>{fl}</option>
-                      ))}
-                    </select>
-                    {loafItem && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateMenuItem({
-                            ...loafItem,
-                            optionAvailability: {
-                              ...(loafItem.optionAvailability || {}),
-                              [activeFlav]: !isFlavorAvail,
-                              [slug]: !isFlavorAvail
-                            }
-                          })
-                        }
-                        className={`px-3 py-2 rounded-xl font-bold border transition ${
-                          isFlavorAvail
+                        onClick={() => updateFrostingOption(fr, { available: !isAvail })}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          isAvail
                             ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                             : 'bg-red-100 text-red-800 border-red-300'
                         }`}
                       >
-                        {isFlavorAvail ? 'Flavor: Available' : 'Flavor: Not available'}
+                        {isAvail ? 'Available' : 'Not available'}
                       </button>
-                    )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#735659]">Frosting Fee (₦0 = Included):</span>
+                      <div className="flex items-center gap-1">
+                        <span className="font-mono font-bold text-[#4D0E13]">₦</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={priceVal}
+                          onChange={(e) =>
+                            updateFrostingOption(fr, { price: Math.max(0, parseInt(e.target.value, 10) || 0) })
+                          }
+                          className="w-28 rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13] text-right"
+                        />
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={descVal}
+                      onChange={(e) => updateFrostingOption(fr, { description: e.target.value })}
+                      placeholder={`Description for ${fr}...`}
+                      className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B]"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. CUSTOM CAKE STUDIO CATEGORIES, SHAPES & FLAVOURS (Availability, Pricing & Taglines) */}
+          {(() => {
+            const plainFlavors9D = menuItems.find((m) => m.id === 'item_plain_cakes')?.flavorOptions || [];
+            const cupFlavors9D = menuItems.find((m) => m.id === 'item_cupcakes')?.flavorOptions || [];
+            const allStudioFlavors9D = Array.from(
+              new Set([...CAKE_FLAVORS, ...plainFlavors9D, ...cupFlavors9D])
+            );
+            return (
+              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-6">
+                <div className="border-b border-[#D8C4AC] pb-3">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
+                    Custom Cake Studio Controls
+                  </span>
+                  <h3 className="text-xl font-bold font-serif text-[#2D161A]">
+                    Custom Cake Options, Shapes &amp; Cake Flavours
+                  </h3>
+                  <p className="text-xs text-[#735659] mt-0.5">
+                    Toggle custom cake categories (Bento to Tiered), pan shapes, and every cake flavour (including 2-way &amp; 3-way Marble) with taglines. Cake flavours carry no extra fee; syncs live across Custom Cake Studio, Tiered Builder, and Joint Checkout.
+                  </p>
+                </div>
+
+                {/* Custom Cake Categories (Bento to Tiered) Availability */}
+                <div className="space-y-2.5 text-xs border-b border-[#EEE4DA] pb-5">
+                  <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
+                    Custom Cake Options — Bento to Tiered (
+                    {
+                      CUSTOM_CAKE_CATEGORY_OPTIONS.filter(
+                        (opt) => customCakeAvailability.categories?.[opt.id] !== false
+                      ).length
+                    }{' '}
+                    / {CUSTOM_CAKE_CATEGORY_OPTIONS.length} Available)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {CUSTOM_CAKE_CATEGORY_OPTIONS.map((opt) => {
+                      const isAvail = customCakeAvailability.categories?.[opt.id] !== false;
+                      const label =
+                        studioTaglines.customCakeCategories[opt.id]?.label || opt.label;
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                            isAvail
+                              ? 'border-[#D8C4AC] bg-[#FBF7F2]'
+                              : 'border-red-200 bg-red-50/40 opacity-85'
+                          }`}
+                        >
+                          <span
+                            className={`font-semibold truncate ${
+                              isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'
+                            }`}
+                          >
+                            {label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleCustomCategoryAvailability(opt.id as CustomCakeCategoryId)
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
+                              isAvail
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-red-100 text-red-800 border-red-300'
+                            }`}
+                          >
+                            {isAvail ? 'Available' : 'Not available'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  {loafSizes.map((sz) => {
-                    const key = `${sz} · ${activeFlav}`;
-                    const currentVal = loafItem?.priceMatrix?.[key] ?? getCakeLoafPrice(sz, activeFlav);
-                    const isSizeAvail = loafItem?.sizeAvailability?.[String(sz)] !== false;
-                    const isComboAvail = loafItem?.optionAvailability?.[key] !== false && isSizeAvail && isFlavorAvail;
-                    return (
-                      <div key={sz} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#2D161A]">
-                            Size {sz}&quot; ({activeFlav})
+                {/* Bento Cake + Cupcake Combo Photographs */}
+                <div className="space-y-2.5 text-xs border-b border-[#EEE4DA] pb-5">
+                  <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
+                    Bento Cake + Cupcake Combos — Option Photographs
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {([4, 6, 8] as const).map((cupCount) => {
+                      const comboKey = getBentoComboMediaKey(cupCount);
+                      return (
+                        <AdminOptionPhotoControl
+                          key={cupCount}
+                          label={`Bento + ${cupCount} Cupcakes`}
+                          imageUrl={catalogMedia[comboKey]}
+                          onUpload={(dataUrl) => setCatalogMediaPhoto(comboKey, dataUrl)}
+                          onRemove={() => removeCatalogMediaPhoto(comboKey)}
+                          onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                          compact
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Shapes Availability */}
+                <div className="space-y-2.5 text-xs border-b border-[#EEE4DA] pb-5">
+                  <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
+                    Cake Shapes
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                    {CUSTOM_CAKE_SHAPE_OPTIONS.map((opt) => {
+                      const isAvail = customCakeAvailability.shapes[opt.id] !== false;
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                            isAvail
+                              ? 'border-[#D8C4AC] bg-[#FBF7F2]'
+                              : 'border-red-200 bg-red-50/40 opacity-85'
+                          }`}
+                        >
+                          <span
+                            className={`font-semibold truncate ${
+                              isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'
+                            }`}
+                          >
+                            {opt.label}
                           </span>
-                          {loafItem && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateMenuItem({
-                                  ...loafItem,
-                                  optionAvailability: {
-                                    ...(loafItem.optionAvailability || {}),
-                                    [key]: !(loafItem.optionAvailability?.[key] !== false)
-                                  }
-                                })
-                              }
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                isComboAvail
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                  : 'bg-red-100 text-red-800 border border-red-300'
+                          <button
+                            type="button"
+                            onClick={() => toggleCustomShapeAvailability(opt.id as CustomCakeShapeOptionId)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
+                              isAvail
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-red-100 text-red-800 border-red-300'
+                            }`}
+                          >
+                            {isAvail ? 'Available' : 'Not available'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Cake Flavours: Availability, Surcharge Price & Tagline in One Card */}
+                <div className="space-y-3 text-xs">
+                  <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
+                    Cake Flavours ({allStudioFlavors9D.filter((f) => customCakeAvailability.flavors[f] !== false).length} / {allStudioFlavors9D.length} Available)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {allStudioFlavors9D.map((flavor) => {
+                      const isAvail = customCakeAvailability.flavors[flavor] !== false;
+                      return (
+                        <div
+                          key={flavor}
+                          className={`rounded-xl border p-3.5 space-y-2.5 transition ${
+                            isAvail
+                              ? 'border-[#D8C4AC] bg-[#FBF7F2]'
+                              : 'border-red-200 bg-red-50/40 opacity-85'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span
+                              className={`font-serif font-semibold text-sm leading-tight ${
+                                isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'
                               }`}
                             >
-                              {isComboAvail ? 'Available' : 'Not available'}
+                              {flavor}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleCustomFlavorAvailability(flavor)}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
+                                isAvail
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-red-100 text-red-800 border-red-300'
+                              }`}
+                            >
+                              {isAvail ? 'Available' : 'Not available'}
                             </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-[#4D0E13]">₦</span>
+                          </div>
                           <input
-                            type="number"
-                            min={0}
-                            value={currentVal}
+                            type="text"
+                            value={studioTaglines.customCakeFlavorTaglines[flavor] || ''}
                             onChange={(e) =>
-                              handleUpdateMenuPriceKey('item_cake_loaf', key, parseInt(e.target.value, 10) || 0)
+                              updateStudioTaglines({
+                                ...studioTaglines,
+                                customCakeFlavorTaglines: {
+                                  ...studioTaglines.customCakeFlavorTaglines,
+                                  [flavor]: e.target.value
+                                }
+                              })
                             }
-                            className="w-full rounded-lg border border-[#D8C4AC] bg-white p-1.5 font-mono font-bold text-[#4D0E13]"
+                            placeholder={`Tagline for ${flavor}...`}
+                            className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B] placeholder-[#9D8580]"
+                          />
+                          <AdminOptionPhotoControl
+                            label={`Custom Cake · ${flavor}`}
+                            imageUrl={catalogMedia[getCustomFlavorMediaKey(flavor)]}
+                            onUpload={(dataUrl) =>
+                              setCatalogMediaPhoto(getCustomFlavorMediaKey(flavor), dataUrl)
+                            }
+                            onRemove={() =>
+                              removeCatalogMediaPhoto(getCustomFlavorMediaKey(flavor))
+                            }
+                            onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                            compact
                           />
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             );
           })()}
 
-          {/* 9. CAKE FILLINGS PRICING, AVAILABILITY & CUSTOM FILLINGS */}
+          {/* 4. CAKE FILLINGS PRICING, AVAILABILITY & CUSTOM FILLINGS */}
           <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8C4AC] pb-3">
               <div>
                 <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                  9. Cake Fillings Pricing, Availability &amp; Custom Fillings
+                  Cake Fillings · Pricing &amp; Availability
                 </h3>
                 <p className="text-xs text-[#735659] mt-0.5">
-                  Edit filling prices (₦), toggle In Stock / Out of Stock, discontinue fillings, or add new fillings. Syncs across Cupcakes, Plain Cakes &amp; Custom Cake Studio.
+                  Edit filling prices (₦), toggle Available / Not available, discontinue fillings, or add new fillings. Syncs across Cupcakes, Plain Cakes &amp; Custom Cake Studio.
                 </p>
               </div>
               <span className="text-[11px] font-mono bg-[#F6EFEA] text-[#4D0E13] border border-[#C8A49F] px-3 py-1 rounded-full font-semibold">
-                {cakeFillings.filter((f) => f.available !== false).length} / {cakeFillings.length} Active Fillings
+                {cakeFillings.filter((f) => f.available !== false).length} / {cakeFillings.length} Available
               </span>
             </div>
 
@@ -6864,11 +6831,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                         <button
                           type="button"
                           onClick={() => toggleCakeFillingAvailability(fil.id)}
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            isFilAvail ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold border ${
+                            isFilAvail
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-red-100 text-red-800 border-red-300'
                           }`}
                         >
-                          {isFilAvail ? 'In Stock' : 'Out'}
+                          {isFilAvail ? 'Available' : 'Not available'}
                         </button>
                         <button
                           type="button"
@@ -6897,6 +6866,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                       onChange={(e) => updateCakeFillingDetails(fil.id, { description: e.target.value })}
                       placeholder="Filling tagline / description..."
                       className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B] placeholder-[#9D8580]"
+                    />
+                    <AdminOptionPhotoControl
+                      label={`Filling · ${fil.name}`}
+                      imageUrl={catalogMedia[getFillingMediaKey(fil.id)]}
+                      onUpload={(dataUrl) => setCatalogMediaPhoto(getFillingMediaKey(fil.id), dataUrl)}
+                      onRemove={() => removeCatalogMediaPhoto(getFillingMediaKey(fil.id))}
+                      onPreview={(photo) => setEnlargedCatalogPhoto(photo)}
+                      compact
                     />
                   </div>
                 );
@@ -6952,19 +6929,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
             </form>
           </div>
 
-          {/* 9B. CLEAR ACRYLIC LUXURY CAKE BOX STOCK & PRICING BY SIZE */}
+          {/* 5. CLEAR ACRYLIC LUXURY CAKE BOX AVAILABILITY & PRICING BY SIZE */}
           <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D8C4AC] pb-3">
               <div>
                 <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                  9B. Clear Acrylic Luxury Cake Box Stock &amp; Pricing by Size
+                  Clear Acrylic Luxury Cake Boxes · Pricing &amp; Availability
                 </h3>
                 <p className="text-xs text-[#735659] mt-0.5">
-                  Set per-size Naira pricing and toggle which cake sizes have clear acrylic showcase boxes in stock. Live prices update in Custom Cake Studio &amp; Joint Checkout.
+                  Set per-size Naira pricing and toggle availability across Custom Cake Studio &amp; Joint Checkout.
                 </p>
               </div>
               <span className="font-mono text-xs font-bold bg-[#F6EFEA] text-[#4D0E13] border border-[#C8A49F] px-3.5 py-1.5 rounded-full">
-                {ACRYLIC_BOX_SIZES.filter((s) => acrylicBoxStock[s] === false).length} Size(s) Out of Stock
+                {ACRYLIC_BOX_SIZES.filter((s) => acrylicBoxStock[s] !== false).length} / {ACRYLIC_BOX_SIZES.length} Available
               </span>
             </div>
 
@@ -6981,23 +6958,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                         : 'border-red-200 bg-red-50/50'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <strong className="font-serif text-sm text-[#2D161A] block">{sz}</strong>
-                        <span className={`text-[11px] font-bold ${inStock ? 'text-emerald-700' : 'text-red-700'}`}>
-                          {inStock ? 'In Stock' : 'Out of Stock'}
-                        </span>
-                      </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className={`font-serif text-sm ${inStock ? 'text-[#2D161A]' : 'text-gray-500 line-through'}`}>
+                        {sz}
+                      </strong>
                       <button
                         type="button"
                         onClick={() => toggleAcrylicBoxStock(sz)}
                         className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition ${
                           inStock
-                            ? 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                            : 'bg-white border-red-300 text-red-800 hover:bg-red-100'
+                            ? 'bg-emerald-100 border-emerald-300 text-emerald-800 hover:bg-emerald-200/70'
+                            : 'bg-red-100 border-red-300 text-red-800 hover:bg-red-200/70'
                         }`}
                       >
-                        Toggle Stock
+                        {inStock ? 'Available' : 'Not available'}
                       </button>
                     </div>
 
@@ -7020,14 +6994,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
             </div>
           </div>
 
-          {/* Specialty Decorations Manager */}
+          {/* 6. SPECIALTY DECORATIONS & CELEBRATION CANDLES */}
           <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-6">
             <div className="border-b border-[#D8C4AC] pb-4">
               <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
                 Custom Studio Options
               </span>
               <h3 className="text-xl font-serif font-bold text-[#2D161A]">
-                Specialty Decorations & Finishes
+                Specialty Decorations &amp; Celebration Candles
               </h3>
             </div>
 
@@ -7062,11 +7036,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                         <button
                           type="button"
                           onClick={() => updateDecoration({ ...d, activeInStudio: !d.activeInStudio })}
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            d.activeInStudio ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-600'
+                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold border ${
+                            d.activeInStudio
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-red-100 text-red-800 border-red-300'
                           }`}
                         >
-                          {d.activeInStudio ? 'Active' : 'Inactive'}
+                          {d.activeInStudio ? 'Available' : 'Not available'}
                         </button>
                       </div>
                     </div>
@@ -7105,18 +7081,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
 
             {/* Celebration Candles — Individual Option & Color Availability */}
             <div className="rounded-2xl border border-[#C8A49F] bg-[#F6EFEA]/55 p-4 sm:p-5 space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8C4AC] pb-3">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#4D0E13] font-bold block">
-                    9C · Celebration Candles Controls
-                  </span>
-                  <strong className="font-serif text-base text-[#2D161A]">
-                    Candle Types &amp; Staple Colors Availability
-                  </strong>
-                  <p className="text-[11px] text-[#735659] mt-0.5">
-                    Toggle individual candle styles and staple colors between Available and Not available in real time. Clients can always write a custom color request.
-                  </p>
-                </div>
+              <div className="border-b border-[#D8C4AC] pb-3">
+                <strong className="font-serif text-base text-[#2D161A] block">
+                  Celebration Candles · Styles &amp; Staple Colors Availability
+                </strong>
+                <p className="text-[11px] text-[#735659] mt-0.5">
+                  Toggle individual candle styles and staple colors between Available and Not available in real time. Clients can always write a custom color request.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -7147,13 +7118,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                                 }
                               })
                             }
-                            className={`px-3 py-1 rounded-full text-[10px] font-bold transition shrink-0 ${
+                            className={`px-3 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
                               isAvailable
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : 'bg-red-50 text-red-700 border border-red-200'
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-red-100 text-red-800 border-red-300'
                             }`}
                           >
-                            {isAvailable ? 'Available' : 'Not Available'}
+                            {isAvailable ? 'Available' : 'Not available'}
                           </button>
                         </div>
                       );
@@ -7191,13 +7162,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
                                 }
                               })
                             }
-                            className={`px-3 py-1 rounded-full text-[10px] font-bold transition shrink-0 ${
+                            className={`px-3 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
                               isAvailable
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : 'bg-red-50 text-red-700 border border-red-200'
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-red-100 text-red-800 border-red-300'
                             }`}
                           >
-                            {isAvailable ? 'Available' : 'Not Available'}
+                            {isAvailable ? 'Available' : 'Not available'}
                           </button>
                         </div>
                       );
@@ -7208,362 +7179,160 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
             </div>
           </div>
 
-          {/* 9D. CUSTOM CAKE SHAPES & FLAVOURS AVAILABILITY */}
-          {(() => {
-            const plainFlavors9D = menuItems.find((m) => m.id === 'item_plain_cakes')?.flavorOptions || [];
-            const cupFlavors9D = menuItems.find((m) => m.id === 'item_cupcakes')?.flavorOptions || [];
-            const allStudioFlavors9D = Array.from(
-              new Set([...CAKE_FLAVORS, ...plainFlavors9D, ...cupFlavors9D])
-            );
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D8C4AC] pb-3">
-                  <div>
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
-                      9D · Custom Studio Availability Controls
-                    </span>
-                    <h3 className="text-xl font-bold font-serif text-[#2D161A]">
-                      Custom Cake Options (Bento to Tiered), Shapes &amp; Cake Flavours Availability
-                    </h3>
-                    <p className="text-xs text-[#735659] mt-0.5">
-                      Toggle individual custom cake options from Bento to Tiered, pan shapes, and cake flavours between Available and Not Available. Syncs live across Custom Cake Studio, Tiered Builder, and Joint Checkout.
-                    </p>
-                  </div>
+          {/* 7. BRAND, HERO SIGNATURE & CUSTOM CAKE STUDIO COPY */}
+          <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-6">
+            <div className="border-b border-[#D8C4AC] pb-4">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
+                Home Hero &amp; Custom Cake Copy
+              </span>
+              <h3 className="text-xl font-serif font-bold text-[#2D161A]">
+                Brand, Hero Signature &amp; Custom Cake Studio Taglines
+              </h3>
+              <p className="text-xs text-[#735659] mt-0.5">
+                Edit your Bakery Brand Tagline (Header, Footer &amp; Invoices), Home Hero Signature Banner &amp; Subtitle, Custom Cake Studio header, and cake style taglines live.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-2.5 text-xs">
+              <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
+                Brand Tagline · Header Bar, Hero Quote &amp; Footer
+              </strong>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={settingsForm.tagline}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
+                  placeholder="From my palate to yours — made with feeling, finished with a little flair."
+                  className="flex-1 rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A] overflow-x-auto"
+                />
+                <button
+                  type="button"
+                  onClick={() => void updateBakerySettings(settingsForm)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4D0E13] hover:bg-[#3D0A0F] text-white px-4 py-2 text-xs font-bold transition shrink-0"
+                >
+                  <Save className="w-3.5 h-3.5 text-[#C8A49F]" />
+                  Save Tagline
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#C8A49F] bg-[#F6EFEA]/60 p-4 space-y-3 text-xs">
+              <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
+                Home Hero · Signature Spotlight Card
+              </strong>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-[#52393B] block mb-1">Badge Label</label>
+                  <input
+                    type="text"
+                    value={studioTaglines.signatureBadge}
+                    onChange={(e) =>
+                      updateStudioTaglines({ ...studioTaglines, signatureBadge: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A]"
+                  />
                 </div>
-
-                {/* Custom Cake Categories (Bento to Tiered) Availability */}
-                <div className="space-y-2.5 text-xs border-b border-[#EEE4DA] pb-5">
-                  <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
-                    Custom Cake Options — Bento to Tiered (
-                    {
-                      CUSTOM_CAKE_CATEGORY_OPTIONS.filter(
-                        (opt) => customCakeAvailability.categories?.[opt.id] !== false
-                      ).length
-                    }{' '}
-                    / {CUSTOM_CAKE_CATEGORY_OPTIONS.length} Available)
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    {CUSTOM_CAKE_CATEGORY_OPTIONS.map((opt) => {
-                      const isAvail = customCakeAvailability.categories?.[opt.id] !== false;
-                      const label =
-                        studioTaglines.customCakeCategories[opt.id]?.label || opt.label;
-                      return (
-                        <div
-                          key={opt.id}
-                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                            isAvail
-                              ? 'border-[#D8C4AC] bg-[#FBF7F2]'
-                              : 'border-red-200 bg-red-50/40 opacity-85'
-                          }`}
-                        >
-                          <span
-                            className={`font-semibold truncate ${
-                              isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'
-                            }`}
-                          >
-                            {label}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              toggleCustomCategoryAvailability(opt.id as CustomCakeCategoryId)
-                            }
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
-                              isAvail
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200/70'
-                                : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                            }`}
-                          >
-                            {isAvail ? 'Available' : 'Not Available'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-                  {/* Shapes Availability */}
-                  <div className="space-y-2.5">
-                    <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
-                      Cake Shapes
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {CUSTOM_CAKE_SHAPE_OPTIONS.map((opt) => {
-                        const isAvail = customCakeAvailability.shapes[opt.id] !== false;
-                        return (
-                          <div
-                            key={opt.id}
-                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                              isAvail
-                                ? 'border-[#D8C4AC] bg-[#FBF7F2]'
-                                : 'border-red-200 bg-red-50/40 opacity-85'
-                            }`}
-                          >
-                            <span
-                              className={`font-semibold ${
-                                isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'
-                              }`}
-                            >
-                              {opt.label}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => toggleCustomShapeAvailability(opt.id as CustomCakeShapeOptionId)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
-                                isAvail
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200/70'
-                                  : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                              }`}
-                            >
-                              {isAvail ? 'Available' : 'Not Available'}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Cake Flavours Availability */}
-                  <div className="space-y-2.5">
-                    <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#4D0E13] block">
-                      Cake Flavours ({allStudioFlavors9D.filter((f) => customCakeAvailability.flavors[f] !== false).length} / {allStudioFlavors9D.length} Available)
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {allStudioFlavors9D.map((flavor) => {
-                        const isAvail = customCakeAvailability.flavors[flavor] !== false;
-                        return (
-                          <div
-                            key={flavor}
-                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                              isAvail
-                                ? 'border-[#D8C4AC] bg-[#FBF7F2]'
-                                : 'border-red-200 bg-red-50/40 opacity-85'
-                            }`}
-                          >
-                            <span
-                              className={`font-semibold truncate ${
-                                isAvail ? 'text-[#2D161A]' : 'text-gray-500 line-through'
-                              }`}
-                            >
-                              {flavor}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => toggleCustomFlavorAvailability(flavor)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition shrink-0 ${
-                                isAvail
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200/70'
-                                  : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                              }`}
-                            >
-                              {isAvail ? 'Available' : 'Not Available'}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                <div>
+                  <label className="font-semibold text-[#52393B] block mb-1">Signature Headline</label>
+                  <input
+                    type="text"
+                    value={studioTaglines.signatureTitle}
+                    onChange={(e) =>
+                      updateStudioTaglines({ ...studioTaglines, signatureTitle: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-semibold text-[#2D161A]"
+                  />
                 </div>
               </div>
-            );
-          })()}
+              <div>
+                <label className="font-semibold text-[#52393B] block mb-1">Signature Subtitle (Scrollable)</label>
+                <textarea
+                  rows={3}
+                  value={studioTaglines.signatureSubtitle}
+                  onChange={(e) =>
+                    updateStudioTaglines({ ...studioTaglines, signatureSubtitle: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A] overflow-y-auto"
+                />
+              </div>
+            </div>
 
-          {/* 10. HERO SIGNATURE & CUSTOM CAKE STUDIO TAGLINES EDITOR */}
-          {(() => {
-            const plainFlavors = menuItems.find((m) => m.id === 'item_plain_cakes')?.flavorOptions || [];
-            const cupFlavors = menuItems.find((m) => m.id === 'item_cupcakes')?.flavorOptions || [];
-            const allStudioFlavors = Array.from(
-              new Set([...CAKE_FLAVORS, ...plainFlavors, ...cupFlavors])
-            );
-            return (
-              <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-6">
-                <div className="border-b border-[#D8C4AC] pb-4">
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
-                    Home Hero &amp; Custom Cake Copy
-                  </span>
-                  <h3 className="text-xl font-serif font-bold text-[#2D161A]">
-                    10. Brand, Hero Signature &amp; Custom Cake Studio Taglines
-                  </h3>
-                  <p className="text-xs text-[#735659] mt-0.5">
-                    Edit your Bakery Brand Tagline (Header, Footer &amp; Invoices), Home Hero Signature Banner &amp; Subtitle, Custom Cake Studio header, cake style taglines, and individual sponge flavor taglines live.
-                  </p>
+            <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-4 text-xs">
+              <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
+                Custom Cake Studio · Hero &amp; Cake Styles
+              </strong>
+              <div className="grid grid-cols-1 gap-3">
+                <div>
+                  <label className="font-semibold text-[#52393B] block mb-1">Studio Eyebrow Tagline</label>
+                  <input
+                    type="text"
+                    value={studioTaglines.customCakeStudioTagline}
+                    onChange={(e) =>
+                      updateStudioTaglines({ ...studioTaglines, customCakeStudioTagline: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A]"
+                  />
                 </div>
+                <div>
+                  <label className="font-semibold text-[#52393B] block mb-1">Studio Header Description</label>
+                  <textarea
+                    rows={2}
+                    value={studioTaglines.customCakeStudioDescription}
+                    onChange={(e) =>
+                      updateStudioTaglines({ ...studioTaglines, customCakeStudioDescription: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A]"
+                  />
+                </div>
+              </div>
 
-                {/* Bakery Brand Tagline (Header, Hero & Footer) */}
-                <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-2.5 text-xs">
-                  <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
-                    Brand Tagline · Header Bar, Hero Quote &amp; Footer
-                  </strong>
-                  <div className="flex flex-col sm:flex-row gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                {(['bento', 'bento_combo', 'layered', 'tiered'] as const).map((catKey) => (
+                  <div key={catKey} className="rounded-xl border border-[#D8C4AC] bg-white p-3 space-y-2">
+                    <label className="font-bold text-[#4D0E13] uppercase text-[10px] tracking-wider block">
+                      {catKey.replace('_', ' ')} Style
+                    </label>
                     <input
                       type="text"
-                      value={settingsForm.tagline}
-                      onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
-                      placeholder="From my palate to yours — made with feeling, finished with a little flair."
-                      className="flex-1 rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A] overflow-x-auto"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void updateBakerySettings(settingsForm)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4D0E13] hover:bg-[#3D0A0F] text-white px-4 py-2 text-xs font-bold transition shrink-0"
-                    >
-                      <Save className="w-3.5 h-3.5 text-[#C8A49F]" />
-                      Save Tagline
-                    </button>
-                  </div>
-                </div>
-
-                {/* Home Hero Signature Card Copy */}
-                <div className="rounded-2xl border border-[#C8A49F] bg-[#F6EFEA]/60 p-4 space-y-3 text-xs">
-                  <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
-                    Home Hero · Signature Spotlight Card
-                  </strong>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="font-semibold text-[#52393B] block mb-1">Badge Label</label>
-                      <input
-                        type="text"
-                        value={studioTaglines.signatureBadge}
-                        onChange={(e) =>
-                          updateStudioTaglines({ ...studioTaglines, signatureBadge: e.target.value })
-                        }
-                        className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#52393B] block mb-1">Signature Headline</label>
-                      <input
-                        type="text"
-                        value={studioTaglines.signatureTitle}
-                        onChange={(e) =>
-                          updateStudioTaglines({ ...studioTaglines, signatureTitle: e.target.value })
-                        }
-                        className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-semibold text-[#2D161A]"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="font-semibold text-[#52393B] block mb-1">Signature Subtitle (Scrollable)</label>
-                    <textarea
-                      rows={3}
-                      value={studioTaglines.signatureSubtitle}
+                      value={studioTaglines.customCakeCategories[catKey]?.label || ''}
                       onChange={(e) =>
-                        updateStudioTaglines({ ...studioTaglines, signatureSubtitle: e.target.value })
+                        updateStudioTaglines({
+                          ...studioTaglines,
+                          customCakeCategories: {
+                            ...studioTaglines.customCakeCategories,
+                            [catKey]: {
+                              ...studioTaglines.customCakeCategories[catKey],
+                              label: e.target.value
+                            }
+                          }
+                        })
                       }
-                      className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A] overflow-y-auto"
+                      placeholder="Style tab label"
+                      className="w-full rounded-lg border border-[#D8C4AC] bg-[#EEE4DA]/60 px-2.5 py-1.5 text-xs font-bold text-[#2D161A]"
+                    />
+                    <input
+                      type="text"
+                      value={studioTaglines.customCakeCategories[catKey]?.tagline || ''}
+                      onChange={(e) =>
+                        updateStudioTaglines({
+                          ...studioTaglines,
+                          customCakeCategories: {
+                            ...studioTaglines.customCakeCategories,
+                            [catKey]: {
+                              ...studioTaglines.customCakeCategories[catKey],
+                              tagline: e.target.value
+                            }
+                          }
+                        })
+                      }
+                      placeholder="Style tagline"
+                      className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B]"
                     />
                   </div>
-                </div>
-
-                {/* Custom Cake Studio Banner & Category Taglines */}
-                <div className="rounded-2xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-4 space-y-4 text-xs">
-                  <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
-                    Custom Cake Studio · Hero &amp; Cake Styles
-                  </strong>
-                  <div className="grid grid-cols-1 gap-3">
-                    <div>
-                      <label className="font-semibold text-[#52393B] block mb-1">Studio Eyebrow Tagline</label>
-                      <input
-                        type="text"
-                        value={studioTaglines.customCakeStudioTagline}
-                        onChange={(e) =>
-                          updateStudioTaglines({ ...studioTaglines, customCakeStudioTagline: e.target.value })
-                        }
-                        className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#52393B] block mb-1">Studio Header Description</label>
-                      <textarea
-                        rows={2}
-                        value={studioTaglines.customCakeStudioDescription}
-                        onChange={(e) =>
-                          updateStudioTaglines({ ...studioTaglines, customCakeStudioDescription: e.target.value })
-                        }
-                        className="w-full rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs text-[#2D161A]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    {(['bento', 'bento_combo', 'layered', 'tiered'] as const).map((catKey) => (
-                      <div key={catKey} className="rounded-xl border border-[#D8C4AC] bg-white p-3 space-y-2">
-                        <label className="font-bold text-[#4D0E13] uppercase text-[10px] tracking-wider block">
-                          {catKey.replace('_', ' ')} Style
-                        </label>
-                        <input
-                          type="text"
-                          value={studioTaglines.customCakeCategories[catKey]?.label || ''}
-                          onChange={(e) =>
-                            updateStudioTaglines({
-                              ...studioTaglines,
-                              customCakeCategories: {
-                                ...studioTaglines.customCakeCategories,
-                                [catKey]: {
-                                  ...studioTaglines.customCakeCategories[catKey],
-                                  label: e.target.value
-                                }
-                              }
-                            })
-                          }
-                          placeholder="Style tab label"
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-[#EEE4DA]/60 px-2.5 py-1.5 text-xs font-bold text-[#2D161A]"
-                        />
-                        <input
-                          type="text"
-                          value={studioTaglines.customCakeCategories[catKey]?.tagline || ''}
-                          onChange={(e) =>
-                            updateStudioTaglines({
-                              ...studioTaglines,
-                              customCakeCategories: {
-                                ...studioTaglines.customCakeCategories,
-                                [catKey]: {
-                                  ...studioTaglines.customCakeCategories[catKey],
-                                  tagline: e.target.value
-                                }
-                              }
-                            })
-                          }
-                          placeholder="Style tagline"
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Custom Cake Sponge Flavor Taglines */}
-                <div className="space-y-3 text-xs">
-                  <strong className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] block">
-                    Custom Cake Sponge Flavor Taglines
-                  </strong>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {allStudioFlavors.map((fl) => (
-                      <div key={fl} className="rounded-xl border border-[#D8C4AC] bg-[#EEE4DA]/60 p-3 space-y-1.5">
-                        <strong className="font-serif text-xs text-[#2D161A] block">{fl}</strong>
-                        <input
-                          type="text"
-                          value={studioTaglines.customCakeFlavorTaglines[fl] || ''}
-                          onChange={(e) =>
-                            updateStudioTaglines({
-                              ...studioTaglines,
-                              customCakeFlavorTaglines: {
-                                ...studioTaglines.customCakeFlavorTaglines,
-                                [fl]: e.target.value
-                              }
-                            })
-                          }
-                          placeholder={`Tagline for ${fl} sponge...`}
-                          className="w-full rounded-lg border border-[#D8C4AC] bg-white px-2.5 py-1.5 text-[11px] text-[#52393B] placeholder-[#9D8580]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
-            );
-          })()}
+            </div>
+          </div>
 
           {/* 11. EDITABLE & SCROLLABLE FAQ SECTION MANAGER */}
           <div className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-8 shadow-xs space-y-5">
@@ -8360,25 +8129,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
           onSubmit={handleSaveSettings}
           className="rounded-3xl bg-white border border-[#D8C4AC] p-6 sm:p-10 shadow-xs space-y-6 text-xs"
         >
-          <div className="border-b border-[#D8C4AC] pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
-                Brand &amp; Payment Configuration
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
-                Bakery Studio Settings
-              </h2>
-              <p className="text-xs sm:text-sm text-[#735659] mt-1">
-                Customize your bakery identity, official settlement bank account, WhatsApp contact, and social handles. Changes update live across storefront headers, checkout, receipts, and PDF invoices.
-              </p>
-            </div>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#4D0E13] hover:bg-[#3D0A0F] text-white px-6 py-3 text-xs font-bold transition shadow-xs shrink-0"
-            >
-              <Save className="w-4 h-4 text-[#C8A49F]" />
-              Save Studio Settings
-            </button>
+          <div className="border-b border-[#D8C4AC] pb-5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold">
+              Brand &amp; Payment Configuration
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
+              Bakery Studio Settings
+            </h2>
+            <p className="text-xs sm:text-sm text-[#735659] mt-1">
+              Customize your bakery identity, official settlement bank account, WhatsApp contact, and social handles. Changes update live across storefront headers, checkout, receipts, and PDF invoices.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -9662,6 +9422,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ setCurre
           onSaved={(msg) => notify(msg, 'success')}
         />
       )}
+
+      {/* CATALOG OPTION PHOTO PREVIEW LIGHTBOX */}
+      <CatalogPhotoLightbox
+        photo={enlargedCatalogPhoto}
+        onClose={() => setEnlargedCatalogPhoto(null)}
+      />
     </div>
   );
 };

@@ -3,6 +3,7 @@ import {
   BakerySettings,
   CakeFilling,
   CartItem,
+  CustomCakeAvailabilitySettings,
   Order,
   SpecificationLineItem,
   SpecialtyDecoration
@@ -25,6 +26,9 @@ export interface ExtractedCakeSpecSummary {
   shapeSizeLabel: string;
   flavors: string[];
   frostingType?: string;
+  frostingPrice?: number;
+  flavorBreakdown?: PricedSpecComponent[];
+  flavorsTotal?: number;
   fillingBreakdown: PricedSpecComponent[];
   fillingsTotal: number;
   decorationBreakdown: PricedSpecComponent[];
@@ -68,7 +72,8 @@ export const extractCakeSpecSummary = (
   order: Order,
   cakeFillings: CakeFilling[] = CAKE_FILLINGS,
   decorations: SpecialtyDecoration[] = INITIAL_DECORATIONS,
-  acrylicBoxPrices: Record<string, number> = DEFAULT_ACRYLIC_BOX_PRICES
+  acrylicBoxPrices: Record<string, number> = DEFAULT_ACRYLIC_BOX_PRICES,
+  customCakeAvailability?: CustomCakeAvailabilitySettings
 ): ExtractedCakeSpecSummary => {
   const customCakeItem = order.items.find(
     (item) => item.type === 'custom_cake' || Boolean(item.customCakeConfig)
@@ -287,6 +292,11 @@ export const extractCakeSpecSummary = (
 
   const fillingsTotal = fillingBreakdown.reduce((sum, f) => sum + (f.price || 0), 0);
   const decorationsTotal = decorationBreakdown.reduce((sum, d) => sum + (d.price || 0), 0);
+  const flavorBreakdown: PricedSpecComponent[] = [];
+  const flavorsTotal = 0;
+  const frostingPrice = frostingType
+    ? Math.max(0, customCakeAvailability?.frostingPrices?.[frostingType] ?? 0)
+    : 0;
 
   return {
     hasCustomCake: true,
@@ -296,6 +306,9 @@ export const extractCakeSpecSummary = (
     shapeSizeLabel,
     flavors,
     frostingType,
+    frostingPrice,
+    flavorBreakdown,
+    flavorsTotal,
     fillingBreakdown,
     fillingsTotal,
     decorationBreakdown,
@@ -308,9 +321,16 @@ export const buildDefaultCustomSpecLines = (
   cakeFillings: CakeFilling[] = CAKE_FILLINGS,
   decorations: SpecialtyDecoration[] = INITIAL_DECORATIONS,
   acrylicBoxPrices: Record<string, number> = DEFAULT_ACRYLIC_BOX_PRICES,
-  overrideBaseCost?: number
+  overrideBaseCost?: number,
+  customCakeAvailability?: CustomCakeAvailabilitySettings
 ): { lines: SpecificationLineItem[]; baseCost: number; summary: ExtractedCakeSpecSummary } => {
-  const summary = extractCakeSpecSummary(order, cakeFillings, decorations, acrylicBoxPrices);
+  const summary = extractCakeSpecSummary(
+    order,
+    cakeFillings,
+    decorations,
+    acrylicBoxPrices,
+    customCakeAvailability
+  );
 
   if (!summary.hasCustomCake || !summary.customCakeItem) {
     const lines: SpecificationLineItem[] = order.items.map((item, idx) => ({
@@ -341,6 +361,15 @@ export const buildDefaultCustomSpecLines = (
       amount: initialBaseCost
     }
   ];
+
+
+  if (summary.frostingType && summary.frostingPrice && summary.frostingPrice > 0) {
+    lines.push({
+      id: `line_frosting_${customItem.id}`,
+      description: `Frosting - ${summary.frostingType}`,
+      amount: summary.frostingPrice * (customItem.quantity || 1)
+    });
+  }
 
   if (summary.fillingBreakdown.length > 0) {
     const fillingsDesc = summary.fillingBreakdown

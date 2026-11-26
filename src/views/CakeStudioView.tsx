@@ -19,6 +19,18 @@ import { parseColorPalette, sanitizeColorString } from '../utils/colorParser';
 import { isCustomQuoteDecoration } from '../utils/customCakeSpec';
 import { compressInspoImages, formatCandleSelectionSummary } from '../utils/imageUpload';
 import { CelebrationCandlesConfigurator } from '../components/CelebrationCandlesConfigurator';
+import { SpongeLayerIllustration } from '../components/CakeStructureIllustrations';
+import {
+  CatalogPhotoLightbox,
+  CatalogPhotoThumb,
+  EnlargedCatalogPhoto
+} from '../components/CatalogPhotoThumb';
+import { CakeFlavorOptionCard } from '../components/CakeFlavorOptionCard';
+import {
+  getBentoComboMediaKey,
+  getCustomFlavorMediaKey,
+  getFillingMediaKey
+} from '../utils/catalogMedia';
 import {
   TieredCakeBuilder,
   TIERED_SHAPES,
@@ -29,7 +41,9 @@ import {
 import {
   LAYERED_CAKE_RULE_ITEMS,
   canAddExtraHalfFilling,
+  flavorMatchesBestPairing,
   getHalfFillingPrice,
+  getMatchedBestPairings,
   getMaxFillingsForCategory,
   getMaxFlavorsForCategory
 } from '../utils/cakeRules';
@@ -84,8 +98,11 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
     setActiveOrderSearch,
     studioTaglines,
     bakerySettings,
+    catalogMedia,
     notify
   } = useBakery();
+
+  const [enlargedPhoto, setEnlargedPhoto] = useState<EnlargedCatalogPhoto | null>(null);
 
   const studioAvailableFlavors = React.useMemo(() => {
     const customPlain = menuItems.find((m) => m.id === 'item_plain_cakes')?.flavorOptions || [];
@@ -427,11 +444,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
       notify(`${filObjCheck.name} filling is currently out of stock.`, 'warning');
       return;
     }
-    if (
-      allowsExtraHalfFilling &&
-      extraHalfFilling === fillingId &&
-      selectedFillings.length >= maxFillings
-    ) {
+    if (allowsExtraHalfFilling && extraHalfFilling === fillingId) {
       setExtraHalfFilling('');
       return;
     }
@@ -443,12 +456,12 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
       setSelectedFillings((prev) => [...prev, fillingId]);
       return;
     }
-    if (allowsExtraHalfFilling && !extraHalfFilling) {
+    if (allowsExtraHalfFilling) {
       const filObj = cakeFillings.find((f) => f.id === fillingId);
       const halfPrice = getHalfFillingPrice(filObj?.price || 0);
       setExtraHalfFilling(fillingId);
       notify(
-        `Added ${filObj?.name || 'filling'} as your optional extra half filling at half price (+₦${halfPrice.toLocaleString()}).`,
+        `Selected ${filObj?.name || 'filling'} as half filling at 50% off (+₦${halfPrice.toLocaleString()}).`,
         'success'
       );
       return;
@@ -460,29 +473,19 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
         ? 'Bento combo'
         : `${layers}-layer cake`;
     notify(
-      `${catLabel} allows up to ${maxFillings} ${maxFillings === 1 ? 'filling' : 'fillings'}${
-        allowsExtraHalfFilling ? ' plus 1 optional extra half filling at half price' : ''
-      }.`,
+      `${catLabel} allows up to ${maxFillings} ${maxFillings === 1 ? 'filling' : 'fillings'}.`,
       'warning'
     );
-  };
-
-  const toggleExtraHalfFilling = (fillingId: string) => {
-    if (!allowsExtraHalfFilling) return;
-    const filObjCheck = cakeFillings.find((f) => f.id === fillingId);
-    if (extraHalfFilling !== fillingId && filObjCheck && filObjCheck.available === false) {
-      notify(`${filObjCheck.name} filling is currently out of stock.`, 'warning');
-      return;
-    }
-    setExtraHalfFilling((prev) => (prev === fillingId ? '' : fillingId));
   };
 
   // 4. FROSTING TYPE - STRICTLY ONLY American Buttercream or Whipped Cream (synced with Owner availability)
   const cupcakeMenuConfig = menuItems.find((m) => m.id === 'item_cupcakes');
   const isButtercreamAvail =
+    customCakeAvailability.frostingAvailability?.['American Buttercream'] !== false &&
     cupcakeMenuConfig?.optionAvailability?.['frosting_American Buttercream'] !== false &&
     cupcakeMenuConfig?.optionAvailability?.['American Buttercream'] !== false;
   const isWhippedCreamAvail =
+    customCakeAvailability.frostingAvailability?.['Whipped Cream'] !== false &&
     cupcakeMenuConfig?.optionAvailability?.['frosting_Whipped Cream'] !== false &&
     cupcakeMenuConfig?.optionAvailability?.['Whipped Cream'] !== false;
   const [frostingType, setFrostingType] = useState<'American Buttercream' | 'Whipped Cream'>('American Buttercream');
@@ -1045,8 +1048,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
 
   // Helper to check if a filling is best paired with currently active sponge flavors
   const getPairingNote = (filling: typeof cakeFillings[number]) => {
-    if (!filling.bestPairingFlavors) return null;
-    const matched = filling.bestPairingFlavors.filter((f) => uniqueFlavors.includes(f));
+    const matched = getMatchedBestPairings(uniqueFlavors, filling.bestPairingFlavors);
     if (matched.length > 0) {
       return `⭐ Best Pairing with ${matched.join(' & ')} Sponge`;
     }
@@ -1394,19 +1396,14 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
               onChangeCustomShapeName={setCustomShapeName}
               rectWidth={rectWidth}
               rectLength={rectLength}
-              rectWidthInput={rectWidthInput}
-              rectLengthInput={rectLengthInput}
-              rectDimensionNote={rectDimensionNote}
-              onRectWidthTyping={handleRectWidthTyping}
-              onRectLengthTyping={handleRectLengthTyping}
-              onApplyRectWidth={applyRectWidth}
-              onApplyRectLength={applyRectLength}
               isBakerFreestyle={isBakerFreestyle}
               onToggleFreestyle={() => setIsBakerFreestyle((v) => !v)}
               availableFlavors={studioAvailableFlavors}
+              flavorTaglines={studioTaglines.customCakeFlavorTaglines}
               shapeAvailability={customCakeAvailability.shapes}
               flavorAvailability={customCakeAvailability.flavors}
               cakeFillings={cakeFillings}
+              catalogMedia={catalogMedia}
               notify={showToast}
             />
           ) : (
@@ -1584,8 +1581,8 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                     })}
                   </div>
 
-                  {/* Width & Length & Layers Controls */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  {/* Width & Length Controls */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
                       <label className="font-semibold text-[#4D0E13] block mb-1">
                         1. Width (6–10"):
@@ -1648,27 +1645,55 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                         />
                       </div>
                     </div>
+                  </div>
 
-                    <div>
-                      <label className="font-semibold text-[#4D0E13] block mb-1">
-                        Layers ({rectWidth} × {rectLength}" · {layers}L):
-                      </label>
-                      <select
-                        value={layers}
-                        onChange={(e) => setLayers(parseInt(e.target.value, 10))}
-                        className="w-full rounded-xl border border-[#C8A49F] bg-white p-2 text-xs font-bold text-[#2D161A]"
-                      >
-                        {(cakeCategory === 'bento_combo'
-                          ? [1, 2]
-                          : cakeCategory === 'bento'
-                          ? [1, 2, 3, 4]
-                          : [1, 2, 3, 4, 5, 6]
-                        ).map((l) => (
-                          <option key={l} value={l}>
-                            {l} {l === 1 ? 'Layer (Single sponge)' : 'Layers'}
-                          </option>
-                        ))}
-                      </select>
+                  {/* Sponge Layers (Visual Selector) */}
+                  <div className="pt-1">
+                    <label className="font-semibold text-[#4D0E13] block mb-2">
+                      3. Sponge Layers ({rectWidth} × {rectLength}" · {layers}L):
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {(cakeCategory === 'bento_combo'
+                        ? [1, 2]
+                        : cakeCategory === 'bento'
+                        ? [1, 2, 3, 4]
+                        : [1, 2, 3, 4, 5, 6]
+                      ).map((l) => {
+                        const activeLayer = layers === l;
+                        return (
+                          <button
+                            key={`rect_l_${l}`}
+                            type="button"
+                            onClick={() => setLayers(l)}
+                            className={`px-3 py-2 rounded-2xl border transition flex items-center gap-2.5 text-left ${
+                              activeLayer
+                                ? 'bg-[#4D0E13] text-white border-[#4D0E13] shadow-xs'
+                                : 'bg-white text-[#2D161A] border-[#C8A49F] hover:bg-[#EEE4DA]'
+                            }`}
+                          >
+                            <SpongeLayerIllustration
+                              layers={l}
+                              variant={cakeCategory === 'layered' ? 'layered' : 'bento'}
+                              selected={activeLayer}
+                              className="w-11 h-9 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <span className="font-bold text-xs block leading-tight">
+                                {l} {l === 1 ? 'Layer' : 'Layers'}
+                              </span>
+                              {l === 1 && (
+                                <span
+                                  className={`text-[10px] block leading-tight mt-0.5 ${
+                                    activeLayer ? 'text-white/80' : 'text-[#735659]'
+                                  }`}
+                                >
+                                  Single sponge
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1683,7 +1708,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-4 text-xs">
                 {/* Inches */}
                 <div>
                   <label className="font-semibold text-[#4D0E13] block mb-1">
@@ -1692,7 +1717,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                   <select
                     value={inches}
                     onChange={(e) => setInches(parseInt(e.target.value, 10))}
-                    className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
+                    className="w-full sm:w-64 rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
                   >
                     {(cakeCategory === 'bento' || cakeCategory === 'bento_combo'
                       ? [4, 5]
@@ -1705,27 +1730,54 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                   </select>
                 </div>
 
-                {/* Layers */}
+                {/* Sponge Layers (Visual Selector) */}
                 <div>
-                  <label className="font-semibold text-[#4D0E13] block mb-1">
-                    Layers Count:
+                  <label className="font-semibold text-[#4D0E13] block mb-2">
+                    Sponge Layers ({cakeCategory === 'bento_combo' ? '1–2 Layers Max' : cakeCategory === 'bento' ? '1–4 Layers' : '1–6 Layers'}):
                   </label>
-                  <select
-                    value={layers}
-                    onChange={(e) => setLayers(parseInt(e.target.value, 10))}
-                    className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
-                  >
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {(cakeCategory === 'bento_combo'
                       ? [1, 2]
                       : cakeCategory === 'bento'
                       ? [1, 2, 3, 4]
                       : [1, 2, 3, 4, 5, 6]
-                    ).map((l) => (
-                      <option key={l} value={l}>
-                        {l} {l === 1 ? 'Layer (Single sponge)' : 'Layers'}
-                      </option>
-                    ))}
-                  </select>
+                    ).map((l) => {
+                      const activeLayer = layers === l;
+                      return (
+                        <button
+                          key={`std_l_${l}`}
+                          type="button"
+                          onClick={() => setLayers(l)}
+                          className={`px-3 py-2.5 rounded-2xl border transition flex items-center gap-2.5 text-left ${
+                            activeLayer
+                              ? 'bg-[#4D0E13] text-white border-[#4D0E13] shadow-xs'
+                              : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#F6EFEA]'
+                          }`}
+                        >
+                          <SpongeLayerIllustration
+                            layers={l}
+                            variant={cakeCategory === 'layered' ? 'layered' : 'bento'}
+                            selected={activeLayer}
+                            className="w-11 h-9 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-bold text-xs block leading-tight">
+                              {l} {l === 1 ? 'Layer' : 'Layers'}
+                            </span>
+                            {l === 1 && (
+                              <span
+                                className={`text-[10px] block leading-tight mt-0.5 ${
+                                  activeLayer ? 'text-white/80' : 'text-[#735659]'
+                                }`}
+                              >
+                                Single sponge
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -1742,7 +1794,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
 
             {/* Bento Combo Cupcake Count Option */}
             {cakeCategory === 'bento_combo' && (
-              <div className="p-4 rounded-2xl bg-[#F6EFEA] border border-[#C8A49F] text-xs space-y-2">
+              <div className="p-4 rounded-2xl bg-[#F6EFEA] border border-[#C8A49F] text-xs space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="font-semibold text-[#4D0E13] block">
                     Bento &amp; Cupcakes Package Count (1–2 Layers · Max 2 Flavors · 1 Filling):
@@ -1751,21 +1803,40 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                     {totalAllocatedCupcakes}/{bentoCupcakesCount} cupcakes assigned
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {[4, 6, 8].map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      onClick={() => handleSelectBentoCupcakesCount(count)}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
-                        bentoCupcakesCount === count
-                          ? 'bg-[#4D0E13] text-white'
-                          : 'bg-white border border-[#C8A49F] text-[#2D161A]'
-                      }`}
-                    >
-                      Bento + {count} Cupcakes
-                    </button>
-                  ))}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[4, 6, 8].map((count) => {
+                    const comboImg = catalogMedia[getBentoComboMediaKey(count)];
+                    const activeCombo = bentoCupcakesCount === count;
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => handleSelectBentoCupcakesCount(count)}
+                        className={`px-3 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2.5 text-left ${
+                          activeCombo
+                            ? 'bg-[#4D0E13] text-white shadow-xs'
+                            : 'bg-white border border-[#C8A49F] text-[#2D161A] hover:bg-[#EEE4DA]'
+                        }`}
+                      >
+                        {comboImg && (
+                          <CatalogPhotoThumb
+                            src={comboImg}
+                            alt={`Bento + ${count} Cupcakes`}
+                            sizeClassName="w-9 h-9"
+                            insideInteractiveControl
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: comboImg,
+                                title: `Bento + ${count} Cupcakes`,
+                                subtitle: 'Bento Cake & Cupcakes Combo'
+                              })
+                            }
+                          />
+                        )}
+                        <span>Bento + {count} Cupcakes</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1817,34 +1888,31 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
+              <div className="grid grid-cols-2 gap-2.5">
                 {studioAvailableFlavors.map((flavor) => {
                   const isFlavorAvail = customCakeAvailability.flavors[flavor] !== false;
                   const isSelected = selectedFlavors.includes(flavor);
+                  const flavorImg = catalogMedia[getCustomFlavorMediaKey(flavor)];
                   return (
-                    <button
+                    <CakeFlavorOptionCard
                       key={flavor}
-                      type="button"
-                      disabled={!isFlavorAvail}
-                      onClick={() => isFlavorAvail && toggleCakeFlavor(flavor)}
-                      className={`min-h-[46px] px-3.5 py-2.5 rounded-full border text-center transition flex flex-col items-center justify-center ${
-                        !isFlavorAvail
-                          ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-65'
-                          : isSelected
-                          ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-sm'
-                          : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                      }`}
-                    >
-                      <span className="flex items-center justify-center gap-1.5 max-w-full">
-                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        <span className="truncate">{flavor}</span>
-                      </span>
-                      {!isFlavorAvail && (
-                        <span className="text-[10px] font-mono text-red-600 font-semibold leading-none mt-0.5">
-                          Not available
-                        </span>
-                      )}
-                    </button>
+                      flavor={flavor}
+                      tagline={studioTaglines.customCakeFlavorTaglines[flavor]}
+                      selected={isSelected}
+                      available={isFlavorAvail}
+                      imageUrl={flavorImg}
+                      onSelect={() => isFlavorAvail && toggleCakeFlavor(flavor)}
+                      onEnlargeImage={() =>
+                        flavorImg &&
+                        setEnlargedPhoto({
+                          url: flavorImg,
+                          title: flavor,
+                          subtitle:
+                            studioTaglines.customCakeFlavorTaglines[flavor] ||
+                            'Custom Cake Sponge Flavour'
+                        })
+                      }
+                    />
                   );
                 })}
               </div>
@@ -1993,7 +2061,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                       Interior Fillings
                       {Number.isFinite(maxFillings) &&
                         ` (Up to ${maxFillings} ${maxFillings === 1 ? 'Filling' : 'Fillings'}${
-                          allowsExtraHalfFilling ? ' + Optional Half Filling' : ''
+                          allowsExtraHalfFilling ? ' + Half Filling (50% Off)' : ''
                         })`}
                     </h4>
                     <p className="text-[11px] text-[#735659] mt-0.5">
@@ -2006,13 +2074,14 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                         : layers === 3
                         ? '3-layer cake includes up to 2 interior fillings. '
                         : layers === 4
-                        ? '4-layer cake includes up to 3 interior fillings, plus an optional 1 extra half filling of your choice at half price. '
-                        : `${layers}-layer cake includes up to 4 interior fillings, plus an optional 1 extra half filling of your choice at half price. `}
+                        ? '4-layer cake includes up to 3 full fillings — tap a 4th filling right here to add it as a half filling at half price. '
+                        : `${layers}-layer cake includes up to 4 full fillings — tap a 5th filling right here to add it as a half filling at half price. `}
                       Best pairings for {selectedFlavors.length > 0 ? selectedFlavors.join(' & ') : 'your sponge'} are subtly marked.
                     </p>
                   </div>
                   <span className="inline-block rounded-full bg-white border border-[#C8A49F] px-3 py-1 text-[11px] font-bold text-[#4A0E17] tabular-nums shrink-0">
                     {selectedFillings.length} of {maxFillings} selected
+                    {allowsExtraHalfFilling && extraHalfFilling ? ' + ½ Half' : ''}
                   </span>
                 </div>
 
@@ -2047,10 +2116,12 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                     const isSelected = selectedFillings.includes(fil.id);
                     const isExtraHalfOnly =
                       allowsExtraHalfFilling && !isSelected && extraHalfFilling === fil.id;
-                    const matchedPairings =
-                      fil.bestPairingFlavors?.filter((f) => uniqueFlavors.includes(f)) || [];
-                    const isPairing = isAvail && matchedPairings.length > 0;
+                    const isHalfMode =
+                      allowsExtraHalfFilling && selectedFillings.length >= maxFillings && !isSelected;
+                    const isPairing =
+                      isAvail && flavorMatchesBestPairing(uniqueFlavors, fil.bestPairingFlavors);
                     const halfAmt = getHalfFillingPrice(fil.price);
+                    const filImg = catalogMedia[getFillingMediaKey(fil.id)];
 
                     return (
                       <button
@@ -2060,7 +2131,7 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                         onClick={() => {
                           if (isAvail) toggleCakeFilling(fil.id);
                         }}
-                        className={`min-h-[56px] px-3 py-2.5 rounded-3xl border transition flex flex-col items-center justify-center text-center gap-0.5 ${
+                        className={`min-h-[60px] px-3 py-2.5 rounded-3xl border transition flex items-center gap-2.5 text-left ${
                           !isAvail
                             ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
                             : isSelected || isExtraHalfOnly
@@ -2070,107 +2141,65 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                             : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
                         }`}
                       >
-                        <span className="text-xs leading-snug line-clamp-2 flex items-center justify-center gap-1">
-                          {(isSelected || isExtraHalfOnly) && (
-                            <Check className="w-3 h-3 shrink-0" />
-                          )}
-                          <span>{fil.name}</span>
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono tabular-nums ${
-                            !isAvail
-                              ? 'text-red-600 font-semibold'
-                              : isSelected || isExtraHalfOnly
-                              ? 'text-white/90'
-                              : 'text-[#4A0E17] font-bold'
-                          }`}
-                        >
-                          {!isAvail
-                            ? 'Out of stock'
-                            : isExtraHalfOnly
-                            ? `Half Filling · +₦${halfAmt.toLocaleString()}`
-                            : `+₦${fil.price.toLocaleString()}`}
-                        </span>
-                        {isPairing && (
+                        {filImg && (
+                          <CatalogPhotoThumb
+                            src={filImg}
+                            alt={fil.name}
+                            sizeClassName="w-9 h-9"
+                            insideInteractiveControl
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: filImg,
+                                title: fil.name,
+                                subtitle: fil.description
+                              })
+                            }
+                          />
+                        )}
+                        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                          <span className="text-xs leading-snug line-clamp-2 flex items-center gap-1">
+                            {(isSelected || isExtraHalfOnly) && (
+                              <Check className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{fil.name}</span>
+                          </span>
                           <span
-                            className={`inline-flex items-center gap-0.5 text-[9px] leading-none mt-0.5 ${
-                              isSelected || isExtraHalfOnly ? 'text-[#F6EFEA]/90' : 'text-[#7A2930]'
+                            className={`text-[10px] font-mono tabular-nums ${
+                              !isAvail
+                                ? 'text-red-600 font-semibold'
+                                : isSelected || isExtraHalfOnly
+                                ? 'text-white/90'
+                                : 'text-[#4A0E17] font-bold'
                             }`}
                           >
-                            <Star className="w-2.5 h-2.5 fill-current shrink-0" />
-                            <span>Best Pairing</span>
+                            {!isAvail ? (
+                              'Out of stock'
+                            ) : isExtraHalfOnly || isHalfMode ? (
+                              <>
+                                <span className="line-through opacity-65 mr-1">
+                                  ₦{fil.price.toLocaleString()}
+                                </span>
+                                <span>Half · +₦{halfAmt.toLocaleString()}</span>
+                              </>
+                            ) : (
+                              `+₦${fil.price.toLocaleString()}`
+                            )}
                           </span>
-                        )}
+                          {isPairing && (
+                            <span
+                              className={`inline-flex items-center gap-0.5 text-[9px] leading-none mt-0.5 ${
+                                isSelected || isExtraHalfOnly ? 'text-[#F6EFEA]/90' : 'text-[#7A2930]'
+                              }`}
+                            >
+                              <Star className="w-2.5 h-2.5 fill-current shrink-0" />
+                              <span>Best Pairing</span>
+                            </span>
+                          )}
+                        </div>
                       </button>
                     );
                   })}
                 </div>
-
-                {/* Optional Extra Half Filling at Half Price (4, 5 & 6 Layer Layered Cakes Only) */}
-                {allowsExtraHalfFilling && (
-                  <div className="rounded-2xl border border-[#C8A49F] bg-white p-4 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h5 className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#4A0E17]">
-                          Optional Extra Half Filling (Half Price)
-                        </h5>
-                        <p className="text-[11px] text-[#735659]">
-                          {layers === 4
-                            ? 'For 4-layer cakes, you may add 1 extra half filling of your choice at half price.'
-                            : `For ${layers}-layer cakes, you may add 1 extra half filling of your choice at half price.`}
-                        </p>
-                      </div>
-                      {extraHalfFilling && (
-                        <button
-                          type="button"
-                          onClick={() => setExtraHalfFilling('')}
-                          className="text-[11px] font-bold text-[#4A0E17] underline shrink-0"
-                        >
-                          Clear Half Filling
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {cakeFillings.map((fil) => {
-                        const isAvail = fil.available !== false;
-                        const isPicked = extraHalfFilling === fil.id;
-                        const halfAmt = getHalfFillingPrice(fil.price);
-                        return (
-                          <button
-                            key={`layered_half_${fil.id}`}
-                            type="button"
-                            disabled={!isAvail}
-                            onClick={() => isAvail && toggleExtraHalfFilling(fil.id)}
-                            className={`min-h-[46px] px-3 py-2 rounded-full border transition flex items-center justify-between gap-2 text-left ${
-                              !isAvail
-                                ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
-                                : isPicked
-                                ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-xs'
-                                : 'bg-[#FBF7F2] text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                            }`}
-                          >
-                            <span className="truncate text-[11px] flex items-center gap-1">
-                              {isPicked && <Check className="w-3 h-3 shrink-0" />}
-                              <span className="truncate">{fil.name}</span>
-                            </span>
-                            <span
-                              className={`font-mono text-[10px] shrink-0 tabular-nums ${
-                                !isAvail
-                                  ? 'text-red-600'
-                                  : isPicked
-                                  ? 'text-white/90'
-                                  : 'text-[#4A0E17] font-bold'
-                              }`}
-                            >
-                              {!isAvail ? 'Out' : `+₦${halfAmt.toLocaleString()}`}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -2196,13 +2225,25 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                 {
                   id: 'American Buttercream' as const,
                   name: 'American Buttercream',
-                  desc: 'Velvety standard buttercream with rich, smooth piping stability',
+                  desc:
+                    customCakeAvailability.frostingDescriptions?.['American Buttercream'] ||
+                    'Velvety standard buttercream with rich, smooth piping stability',
+                  price:
+                    customCakeAvailability.frostingPrices?.['American Buttercream'] ??
+                    cupcakeMenuConfig?.priceMatrix?.['frosting_American Buttercream'] ??
+                    0,
                   avail: isButtercreamAvail
                 },
                 {
                   id: 'Whipped Cream' as const,
                   name: 'Whipped Cream',
-                  desc: 'Light dairy whipped coat, airy and subtly sweet',
+                  desc:
+                    customCakeAvailability.frostingDescriptions?.['Whipped Cream'] ||
+                    'Light dairy whipped coat, airy and subtly sweet',
+                  price:
+                    customCakeAvailability.frostingPrices?.['Whipped Cream'] ??
+                    cupcakeMenuConfig?.priceMatrix?.['frosting_Whipped Cream'] ??
+                    0,
                   avail: isWhippedCreamAvail
                 }
               ].map((fr) => {
@@ -2225,9 +2266,13 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
                       <span className={`font-serif text-sm ${!fr.avail ? 'line-through text-gray-400' : 'text-[#2D161A]'}`}>
                         {fr.name}
                       </span>
-                      {!fr.avail && (
+                      {!fr.avail ? (
                         <span className="rounded bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-bold shrink-0">
                           Not available
+                        </span>
+                      ) : (
+                        <span className="rounded bg-[#EEE4DA] border border-[#D8C4AC] px-2 py-0.5 text-[10px] font-mono font-bold text-[#4D0E13] shrink-0 tabular-nums">
+                          {fr.price > 0 ? `+₦${fr.price.toLocaleString()}` : 'Included · ₦0'}
                         </span>
                       )}
                     </div>
@@ -3064,6 +3109,11 @@ export const CakeStudioView: React.FC<CakeStudioViewProps> = ({ setCurrentTab })
           </div>
         </div>
       )}
+
+      <CatalogPhotoLightbox
+        photo={enlargedPhoto}
+        onClose={() => setEnlargedPhoto(null)}
+      />
     </div>
   );
 };

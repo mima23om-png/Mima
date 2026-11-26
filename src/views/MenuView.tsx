@@ -41,6 +41,18 @@ import {
 } from '../utils/orderGuards';
 import { parseColorPalette, sanitizeColorString } from '../utils/colorParser';
 import { compressInspoImages } from '../utils/imageUpload';
+import { flavorMatchesBestPairing } from '../utils/cakeRules';
+import {
+  CatalogPhotoLightbox,
+  CatalogPhotoThumb,
+  EnlargedCatalogPhoto
+} from '../components/CatalogPhotoThumb';
+import {
+  getFillingMediaKey,
+  getMenuOptionMediaKey,
+  getMenuProductMediaKey
+} from '../utils/catalogMedia';
+import { CakeFlavorOptionCard } from '../components/CakeFlavorOptionCard';
 
 interface MenuViewProps {
   setCurrentTab: (tab: string) => void;
@@ -50,6 +62,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
   const {
     menuItems,
     cakeFillings,
+    customCakeAvailability,
     orders,
     blockedSlots,
     bookingLimits,
@@ -58,8 +71,11 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
     cartTotal,
     isBakeryOpen,
     isFirestoreLoading,
+    studioTaglines,
+    catalogMedia,
     notify
   } = useBakery();
+  const [enlargedPhoto, setEnlargedPhoto] = useState<EnlargedCatalogPhoto | null>(null);
   const bakedGoodsWindow = getBakedGoodsWindowStatus();
   const todayCounts = React.useMemo(
     () => getTodayOrderCounts(orders, blockedSlots, new Date(), bookingLimits),
@@ -244,6 +260,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
   const isCupcakeFrostingAvailable = (fr: string) => {
     if (!isCupcakesAvailable) return false;
     return (
+      customCakeAvailability.frostingAvailability?.[fr] !== false &&
       cupcakeItem?.optionAvailability?.[`frosting_${fr}`] !== false &&
       cupcakeItem?.optionAvailability?.[fr] !== false
     );
@@ -253,7 +270,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
     if (cupcakeFrosting && !isCupcakeFrostingAvailable(cupcakeFrosting)) {
       setCupcakeFrosting('');
     }
-  }, [cupcakeFrosting, isCupcakesAvailable, cupcakeItem?.optionAvailability]);
+  }, [cupcakeFrosting, isCupcakesAvailable, cupcakeItem?.optionAvailability, customCakeAvailability.frostingAvailability]);
 
   const toggleCupcakeFlavor = (fl: string) => {
     if (selectedCupcakeFlavors.includes(fl)) {
@@ -304,15 +321,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
       : (cupcakeItem?.priceMatrix?.['Big Size · 6'] ?? cupcakeItem?.priceMatrix?.['Big Size'] ?? 7500);
   };
 
-  const getCupcakeFlavorFee = (fl: string): number =>
-    cupcakeItem?.priceMatrix?.[`flavor_${fl}`] ?? 0;
-
-  const thirdFlavorFeeSetting = cupcakeItem?.priceMatrix?.['third_flavor_fee'] ?? 2000;
-  // Individual flavor surcharges apply ONLY to the 1st and 2nd selected flavors;
-  // any flavor chosen as the 3rd flavor only incurs the flat 3rd-flavor fee.
-  const cupcakeFlavorSurchargeSum = selectedCupcakeFlavors
-    .slice(0, 2)
-    .reduce((sum, fl) => sum + getCupcakeFlavorFee(fl), 0);
+  const thirdFlavorFeeSetting = Math.max(0, cupcakeItem?.priceMatrix?.['third_flavor_fee'] ?? 2000);
   const cupcakeThirdFlavorFee = selectedCupcakeFlavors.length === 3 ? thirdFlavorFeeSetting : 0;
   const selectedCupcakeFillingObjs = activeCupcakeFillings
     .map((id) => cakeFillings.find((f) => f.id === id))
@@ -321,6 +330,15 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
     (sum, f) => sum + Math.round((f.price || 1500) * ((cupcakePack || 6) / 6)),
     0
   );
+  const getCupcakeFrostingFee = (fr: string): number =>
+    fr
+      ? (cupcakeItem?.priceMatrix?.[`frosting_${fr}`] ??
+          customCakeAvailability.frostingPrices?.[fr] ??
+          0)
+      : 0;
+
+  const cupcakeFrostingFee = cupcakeFrosting ? getCupcakeFrostingFee(cupcakeFrosting) : 0;
+
   const isCupcakeSelectionComplete =
     cupcakeSize !== null &&
     cupcakePack !== null &&
@@ -329,7 +347,10 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
     isCupcakeFrostingAvailable(cupcakeFrosting);
   const cupcakeTotalPrice =
     cupcakeSize && cupcakePack
-      ? getCupcakeBasePrice() + cupcakeFlavorSurchargeSum + cupcakeThirdFlavorFee + cupcakeFillingCost
+      ? getCupcakeBasePrice() +
+        cupcakeThirdFlavorFee +
+        cupcakeFillingCost +
+        cupcakeFrostingFee
       : 0;
 
   const handleCupcakeInspoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -380,7 +401,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
     const cleanCupcakeColorTheme = sanitizeColorString(cupcakeColorTheme);
     const colorThemeNote = cleanCupcakeColorTheme ? ` · Color Theme: ${cleanCupcakeColorTheme}` : '';
     const extraFeeNote = cupcakeExtraNotes.trim() ? ` · Extra Custom Requests: "${cupcakeExtraNotes.trim()}" (extra fees confirmed by baker)` : '';
-    const details = `${cupcakeSize} · Pack of ${cupcakePack} · Flavors (${selectedCupcakeFlavors.length}): ${selectedCupcakeFlavors.join(', ')}${cupcakeThirdFlavorFee > 0 ? ` (Includes +₦${cupcakeThirdFlavorFee.toLocaleString()} 3rd flavor fee)` : ''} · Fillings (${selectedCupcakeFillingObjs.length}/${maxCupcakeFillings}): ${fillName} · Frosting: ${cupcakeFrosting}${colorThemeNote}${extraFeeNote}`;
+    const details = `${cupcakeSize} · Pack of ${cupcakePack} · Flavors (${selectedCupcakeFlavors.length}): ${selectedCupcakeFlavors.join(', ')}${cupcakeThirdFlavorFee > 0 ? ` (Includes +₦${cupcakeThirdFlavorFee.toLocaleString()} 3rd flavor fee)` : ''} · Fillings (${selectedCupcakeFillingObjs.length}/${maxCupcakeFillings}): ${fillName} · Frosting: ${cupcakeFrosting}${cupcakeFrostingFee > 0 ? ` (+₦${cupcakeFrostingFee.toLocaleString()})` : ''}${colorThemeNote}${extraFeeNote}`;
 
     const fillingFactor = cupcakePack >= 12 ? Math.round(cupcakePack / 6) : 1;
     const fillingMeta = selectedCupcakeFillingObjs.map((f) => {
@@ -393,6 +414,14 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
         totalAmount: totalAmt
       };
     });
+
+    const cupcakeExtras: { name: string; amount?: number; note?: string }[] = [];
+    if (cupcakeFrostingFee > 0) {
+      cupcakeExtras.push({ name: `Frosting (${cupcakeFrosting})`, amount: cupcakeFrostingFee });
+    }
+    if (cupcakeExtraNotes.trim()) {
+      cupcakeExtras.push({ name: 'Custom Request Note', note: cupcakeExtraNotes.trim() });
+    }
 
     addToCart({
       type: 'menu_item',
@@ -408,14 +437,12 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
         baseUnitAmount: getCupcakeBasePrice(),
         flavors: selectedCupcakeFlavors.map((fl, idx) => ({
           name: fl,
-          extraAmount: idx < 2 ? getCupcakeFlavorFee(fl) : 0,
+          extraAmount: 0,
           isThirdFlavor: idx === 2 && cupcakeThirdFlavorFee > 0
         })),
         thirdFlavorFee: cupcakeThirdFlavorFee,
         fillings: fillingMeta,
-        extras: cupcakeExtraNotes.trim()
-          ? [{ name: 'Custom Request Note', note: cupcakeExtraNotes.trim() }]
-          : [],
+        extras: cupcakeExtras,
         frosting: cupcakeFrosting,
         colorTheme: cleanCupcakeColorTheme || undefined
       }
@@ -928,9 +955,9 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
     const fObj = cakeFillings.find((x) => x.id === fId);
     if (fObj?.available === false) return;
     if (plainFillings.includes(fId)) {
-      setPlainFillings(plainFillings.filter((f) => f !== fId));
+      setPlainFillings([]);
     } else {
-      setPlainFillings([...plainFillings, fId]);
+      setPlainFillings([fId]);
     }
   };
 
@@ -1023,6 +1050,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
         return;
       }
       const fillingNames = plainFillings
+        .slice(0, 1)
         .map((fId) => cakeFillings.find((x) => x.id === fId)?.name)
         .filter(Boolean)
         .join(', ');
@@ -1031,7 +1059,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
         type: 'menu_item',
         name: 'Plain Cake (Unfrosted)',
         category: 'Plain Cakes',
-        details: `${plainShape} · ${plainInches}" · Flavor: ${plainFlavor} · Fillings: ${fillingNames || 'None'} (No frosting)`,
+        details: `${plainShape} · ${plainInches}" · Flavor: ${plainFlavor} · Filling: ${fillingNames || 'None'} (No frosting)`,
         quantity: 1,
         unitPrice: currentPlainCakePrice
       });
@@ -1041,6 +1069,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
 
     builtPlainCakes.forEach((c) => {
       const fillingNames = c.fillings
+        .slice(0, 1)
         .map((fId) => cakeFillings.find((x) => x.id === fId)?.name)
         .filter(Boolean)
         .join(', ');
@@ -1049,7 +1078,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
         type: 'menu_item',
         name: 'Plain Cake (Unfrosted)',
         category: 'Plain Cakes',
-        details: `${c.shape} · ${c.inches}" · Flavor: ${c.flavor} · Fillings: ${fillingNames || 'None'} (No frosting)`,
+        details: `${c.shape} · ${c.inches}" · Flavor: ${c.flavor} · Filling: ${fillingNames || 'None'} (No frosting)`,
         quantity: 1,
         unitPrice: c.price
       });
@@ -1436,29 +1465,46 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                   const count = bbCounts[f.id] || 0;
                   const flavorAvail = isBbFlavorAvailable(f.id, f.name);
                   const liveLoafPrice = f.pricePerLoaf;
+                  const bbImg = catalogMedia[getMenuOptionMediaKey('item_mini_banana_bread', f.name)];
 
                   return (
                     <div
                       key={f.id}
-                      className={`rounded-2xl border p-4 transition flex items-center justify-between shadow-2xs ${
+                      className={`rounded-2xl border p-4 transition flex items-center justify-between gap-2.5 shadow-2xs ${
                         !flavorAvail
                           ? 'bg-gray-50 border-gray-200 opacity-60'
                           : 'border-[#D8C4AC] bg-[#EEE4DA]/60 hover:bg-white'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-serif font-bold text-base text-[#2D161A]">{f.name}</h4>
-                          {!flavorAvail && (
-                            <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                              Unavailable
-                            </span>
-                          )}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {bbImg && (
+                          <CatalogPhotoThumb
+                            src={bbImg}
+                            alt={f.name}
+                            sizeClassName="w-10 h-10 mt-0.5"
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: bbImg,
+                                title: `${f.name} Banana Bread`,
+                                subtitle: f.desc
+                              })
+                            }
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-serif font-bold text-base text-[#2D161A] truncate">{f.name}</h4>
+                            {!flavorAvail && (
+                              <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200 shrink-0">
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                            ₦{liveLoafPrice.toLocaleString()} each
+                          </p>
+                          <p className="text-[11px] text-[#735659] mt-0.5 max-h-12 overflow-y-auto pr-1">{f.desc}</p>
                         </div>
-                        <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                          ₦{liveLoafPrice.toLocaleString()} each
-                        </p>
-                        <p className="text-[11px] text-[#735659] mt-0.5 max-h-12 overflow-y-auto pr-1">{f.desc}</p>
                       </div>
 
                       <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -1714,61 +1760,40 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                    <div className="grid grid-cols-2 gap-2.5">
                       {liveCupcakeFlavors.map((fl) => {
                         const selIndex = selectedCupcakeFlavors.indexOf(fl);
                         const isSel = selIndex >= 0;
                         const flAvail = isCupcakeFlavorAvailable(fl);
-                        const baseFlFee = getCupcakeFlavorFee(fl);
                         const isThirdSlot = isSel ? selIndex === 2 : selectedCupcakeFlavors.length === 2;
-                        const displayFee = isThirdSlot ? thirdFlavorFeeSetting : baseFlFee;
-                        const flTagline = cupcakeItem?.flavorDescriptions?.[fl];
+                        const displayFee = isThirdSlot ? thirdFlavorFeeSetting : 0;
+                        const flTagline =
+                          cupcakeItem?.flavorDescriptions?.[fl] ||
+                          studioTaglines.customCakeFlavorTaglines[fl];
+                        const flImg = catalogMedia[getMenuOptionMediaKey('item_cupcakes', fl)];
                         return (
-                          <button
+                          <CakeFlavorOptionCard
                             key={fl}
-                            type="button"
-                            disabled={!flAvail}
-                            onClick={() => toggleCupcakeFlavor(fl)}
-                            className={`min-h-[46px] px-3.5 py-2.5 rounded-full border text-center transition flex flex-col items-center justify-center ${
-                              !flAvail
-                                ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-65'
-                                : isSel
-                                ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-sm'
-                                : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                            }`}
-                          >
-                            <span className="flex items-center justify-center gap-1.5 max-w-full">
-                              {isSel && <Check className="w-3.5 h-3.5 shrink-0" />}
-                              <span className="truncate">{fl}</span>
-                            </span>
-                            {!flAvail ? (
-                              <span className="text-[10px] font-mono text-red-600 font-semibold leading-none mt-0.5">
-                                Not available
-                              </span>
-                            ) : (
-                              <>
-                                {flTagline && (
-                                  <span
-                                    className={`text-[10px] font-normal leading-tight line-clamp-1 mt-0.5 ${
-                                      isSel ? 'text-white/80' : 'text-[#735659]'
-                                    }`}
-                                  >
-                                    {flTagline}
-                                  </span>
-                                )}
-                                {displayFee > 0 && (
-                                  <span
-                                    className={`text-[10px] font-mono tabular-nums leading-none mt-0.5 ${
-                                      isSel ? 'text-white/90 font-semibold' : 'text-[#4A0E17] font-bold'
-                                    }`}
-                                  >
-                                    +₦{displayFee.toLocaleString()}
-                                    {isThirdSlot ? ' (3rd flavour)' : ''}
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </button>
+                            flavor={fl}
+                            tagline={flTagline}
+                            priceLabel={
+                              displayFee > 0
+                                ? `+₦${displayFee.toLocaleString()} (3rd flavour)`
+                                : undefined
+                            }
+                            selected={isSel}
+                            available={flAvail}
+                            imageUrl={flImg}
+                            onSelect={() => toggleCupcakeFlavor(fl)}
+                            onEnlargeImage={() =>
+                              flImg &&
+                              setEnlargedPhoto({
+                                url: flImg,
+                                title: `Cupcakes · ${fl}`,
+                                subtitle: flTagline
+                              })
+                            }
+                          />
                         );
                       })}
                     </div>
@@ -1835,16 +1860,15 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                           const isSel = activeCupcakeFillings.includes(f.id) && isFilAvail;
                           const isBestPair =
                             isFilAvail &&
-                            selectedCupcakeFlavors.some((selFl) =>
-                              f.bestPairingFlavors?.some((bp) => selFl.toLowerCase().includes(bp.toLowerCase()))
-                            );
+                            flavorMatchesBestPairing(selectedCupcakeFlavors, f.bestPairingFlavors);
+                          const filImg = catalogMedia[getFillingMediaKey(f.id)];
                           return (
                             <button
                               key={f.id}
                               type="button"
                               disabled={!isCupcakesAvailable || !isFilAvail}
                               onClick={() => toggleCupcakeFilling(f.id)}
-                              className={`min-h-[56px] px-3 py-2.5 rounded-3xl border transition flex flex-col items-center justify-center text-center gap-0.5 ${
+                              className={`min-h-[60px] px-3 py-2.5 rounded-3xl border transition flex items-center gap-2.5 text-left ${
                                 !isFilAvail
                                   ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
                                   : isSel
@@ -1854,31 +1878,48 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                                   : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
                               }`}
                             >
-                              <span className="text-xs leading-snug line-clamp-2 flex items-center justify-center gap-1">
-                                {isSel && <Check className="w-3 h-3 shrink-0" />}
-                                <span>{f.name}</span>
-                              </span>
-                              <span
-                                className={`text-[10px] font-mono tabular-nums ${
-                                  !isFilAvail
-                                    ? 'text-red-600 font-semibold'
-                                    : isSel
-                                    ? 'text-white/90'
-                                    : 'text-[#4A0E17] font-bold'
-                                }`}
-                              >
-                                {!isFilAvail ? 'Out' : `+₦${extraCost.toLocaleString()}`}
-                              </span>
-                              {isBestPair && (
+                              {filImg && (
+                                <CatalogPhotoThumb
+                                  src={filImg}
+                                  alt={f.name}
+                                  sizeClassName="w-8 h-8"
+                                  insideInteractiveControl
+                                  onEnlarge={() =>
+                                    setEnlargedPhoto({
+                                      url: filImg,
+                                      title: f.name,
+                                      subtitle: f.description
+                                    })
+                                  }
+                                />
+                              )}
+                              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                                <span className="text-xs leading-snug line-clamp-2 flex items-center gap-1">
+                                  {isSel && <Check className="w-3 h-3 shrink-0" />}
+                                  <span>{f.name}</span>
+                                </span>
                                 <span
-                                  className={`inline-flex items-center gap-1 text-[9px] font-medium leading-none mt-0.5 ${
-                                    isSel ? 'text-[#F3D7D0]' : 'text-[#8E2A37]'
+                                  className={`text-[10px] font-mono tabular-nums ${
+                                    !isFilAvail
+                                      ? 'text-red-600 font-semibold'
+                                      : isSel
+                                      ? 'text-white/90'
+                                      : 'text-[#4A0E17] font-bold'
                                   }`}
                                 >
-                                  <Star className="w-2.5 h-2.5 fill-current shrink-0" />
-                                  Best Pairing
+                                  {!isFilAvail ? 'Out' : `+₦${extraCost.toLocaleString()}`}
                                 </span>
-                              )}
+                                {isBestPair && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 text-[9px] font-medium leading-none mt-0.5 ${
+                                      isSel ? 'text-[#F3D7D0]' : 'text-[#8E2A37]'
+                                    }`}
+                                  >
+                                    <Star className="w-2.5 h-2.5 fill-current shrink-0" />
+                                    Best Pairing
+                                  </span>
+                                )}
+                              </div>
                             </button>
                           );
                         })}
@@ -1898,6 +1939,12 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {FROSTING_OPTIONS.map((fr) => {
                           const frAvail = isCupcakeFrostingAvailable(fr);
+                          const frFee = getCupcakeFrostingFee(fr);
+                          const frDesc =
+                            customCakeAvailability.frostingDescriptions?.[fr] ||
+                            (fr === 'American Buttercream'
+                              ? 'Rich, smooth piped finish'
+                              : 'Light, airy dairy whipped finish');
                           const isSelected = cupcakeFrosting === fr && frAvail;
                           return (
                             <button
@@ -1918,20 +1965,23 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                                   {fr}
                                 </span>
                                 <span className="text-[10px] text-[#735659] block">
-                                  {!frAvail
-                                    ? 'Not available right now'
-                                    : fr === 'American Buttercream'
-                                    ? 'Rich, smooth piped finish'
-                                    : 'Light, airy dairy whipped finish'}
+                                  {!frAvail ? 'Not available right now' : frDesc}
                                 </span>
                               </div>
-                              {!frAvail ? (
-                                <span className="rounded bg-red-100 text-red-700 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
-                                  Not available
-                                </span>
-                              ) : isSelected ? (
-                                <Check className="w-4 h-4 text-[#4D0E13] shrink-0" />
-                              ) : null}
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {!frAvail ? (
+                                  <span className="rounded bg-red-100 text-red-700 px-1.5 py-0.5 text-[9px] font-bold">
+                                    Not available
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="rounded bg-[#EEE4DA] border border-[#D8C4AC] px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#4D0E13] tabular-nums">
+                                      {frFee > 0 ? `+₦${frFee.toLocaleString()}` : 'Included'}
+                                    </span>
+                                    {isSelected && <Check className="w-4 h-4 text-[#4D0E13]" />}
+                                  </>
+                                )}
+                              </div>
                             </button>
                           );
                         })}
@@ -2017,9 +2067,9 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                     {cupcakeSize && cupcakePack ? (
                       <>
                         Cupcake Pack Total ({cupcakeSize} · Pack of {cupcakePack} · Base ₦{getCupcakeBasePrice().toLocaleString()}
-                        {cupcakeFlavorSurchargeSum > 0 ? ` · +₦${cupcakeFlavorSurchargeSum.toLocaleString()} flavor extra` : ''}
                         {cupcakeThirdFlavorFee > 0 ? ` · +₦${cupcakeThirdFlavorFee.toLocaleString()} 3rd flavor` : ''}
-                        {cupcakeFillingCost > 0 ? ` · +₦${cupcakeFillingCost.toLocaleString()} filling` : ''}):
+                        {cupcakeFillingCost > 0 ? ` · +₦${cupcakeFillingCost.toLocaleString()} filling` : ''}
+                        {cupcakeFrostingFee > 0 ? ` · +₦${cupcakeFrostingFee.toLocaleString()} frosting` : ''}):
                       </>
                     ) : (
                       'Select cupcake size, pack, flavor(s), and frosting to calculate total:'
@@ -2071,24 +2121,40 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                 </div>
               )}
 
-              <div className="border-b border-[#D8C4AC] pb-6">
-                <div className="flex items-center gap-2 mb-1 min-w-0">
-                  <span className="text-[11px] uppercase tracking-wider font-mono text-[#4D0E13] font-semibold block max-w-full overflow-x-auto whitespace-nowrap no-scrollbar">
-                    {slicesItem?.tagline || 'Generous Cake Slices'}
-                  </span>
-                  {!isSlicesAvailable && (
-                    <span className="bg-red-100 text-red-800 px-2 py-0.5 rounded text-[10px] font-bold shrink-0">
-                      Unavailable
+              <div className="border-b border-[#D8C4AC] pb-6 flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1 min-w-0">
+                    <span className="text-[11px] uppercase tracking-wider font-mono text-[#4D0E13] font-semibold block max-w-full overflow-x-auto whitespace-nowrap no-scrollbar">
+                      {slicesItem?.tagline || 'Generous Cake Slices'}
                     </span>
-                  )}
+                    {!isSlicesAvailable && (
+                      <span className="bg-red-100 text-red-800 px-2 py-0.5 rounded text-[10px] font-bold shrink-0">
+                        Unavailable
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
+                    Mixed Cake Slices Builder
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#735659] mt-1 max-h-16 overflow-y-auto pr-1">
+                    {slicesItem?.description ||
+                      'Whipped cream is the frosting used. Mix and match individual cake slices in one place, total adds up.'}
+                  </p>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
-                  Mixed Cake Slices Builder
-                </h2>
-                <p className="text-xs sm:text-sm text-[#735659] mt-1 max-h-16 overflow-y-auto pr-1">
-                  {slicesItem?.description ||
-                    'Whipped cream is the frosting used. Mix and match individual cake slices in one place, total adds up.'}
-                </p>
+                {catalogMedia[getMenuProductMediaKey('item_cake_slices')] && (
+                  <CatalogPhotoThumb
+                    src={catalogMedia[getMenuProductMediaKey('item_cake_slices')]}
+                    alt="Mixed Cake Slices"
+                    sizeClassName="w-12 h-12"
+                    onEnlarge={() =>
+                      setEnlargedPhoto({
+                        url: catalogMedia[getMenuProductMediaKey('item_cake_slices')],
+                        title: 'Mixed Cake Slices',
+                        subtitle: slicesItem?.tagline || 'Generous Cake Slices'
+                      })
+                    }
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -2096,29 +2162,46 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                   const count = sliceCounts[s.id] || 0;
                   const sliceAvail = isSliceFlavorAvailable(s.id, s.name);
                   const livePrice = s.price;
+                  const sliceImg = catalogMedia[getMenuOptionMediaKey('item_cake_slices', s.name)];
 
                   return (
                     <div
                       key={s.id}
-                      className={`rounded-2xl border p-4 flex items-center justify-between shadow-2xs ${
+                      className={`rounded-2xl border p-4 flex items-center justify-between gap-2.5 shadow-2xs ${
                         !sliceAvail
                           ? 'bg-gray-50 border-gray-200 opacity-60'
                           : 'border-[#D8C4AC] bg-[#EEE4DA]/60'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-serif font-bold text-base text-[#2D161A]">{s.name}</h4>
-                          {!sliceAvail && (
-                            <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                              Unavailable
-                            </span>
-                          )}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {sliceImg && (
+                          <CatalogPhotoThumb
+                            src={sliceImg}
+                            alt={s.name}
+                            sizeClassName="w-10 h-10 mt-0.5"
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: sliceImg,
+                                title: `${s.name} Slice`,
+                                subtitle: s.desc
+                              })
+                            }
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-serif font-bold text-base text-[#2D161A] truncate">{s.name}</h4>
+                            {!sliceAvail && (
+                              <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200 shrink-0">
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                            ₦{livePrice.toLocaleString()} each
+                          </p>
+                          <p className="text-[11px] text-[#735659] mt-0.5">{s.desc}</p>
                         </div>
-                        <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                          ₦{livePrice.toLocaleString()} each
-                        </p>
-                        <p className="text-[11px] text-[#735659] mt-0.5">{s.desc}</p>
                       </div>
 
                       <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -2191,24 +2274,40 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                 </div>
               )}
 
-              <div className="border-b border-[#D8C4AC] pb-6">
-                <div className="flex items-center gap-2 mb-1 min-w-0">
-                  <span className="text-[11px] uppercase tracking-wider font-mono text-[#4D0E13] font-semibold block max-w-full overflow-x-auto whitespace-nowrap no-scrollbar">
-                    {tubsItem?.tagline || 'Dessert Tubs'}
-                  </span>
-                  {!isTubsAvailable && (
-                    <span className="bg-red-100 text-red-800 px-2 py-0.5 rounded text-[10px] font-bold shrink-0">
-                      Unavailable
+              <div className="border-b border-[#D8C4AC] pb-6 flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1 min-w-0">
+                    <span className="text-[11px] uppercase tracking-wider font-mono text-[#4D0E13] font-semibold block max-w-full overflow-x-auto whitespace-nowrap no-scrollbar">
+                      {tubsItem?.tagline || 'Dessert Tubs'}
                     </span>
-                  )}
+                    {!isTubsAvailable && (
+                      <span className="bg-red-100 text-red-800 px-2 py-0.5 rounded text-[10px] font-bold shrink-0">
+                        Unavailable
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
+                    Artisan Cake Tubs
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#735659] mt-1 max-h-16 overflow-y-auto pr-1">
+                    {tubsItem?.description ||
+                      'Same flavors as cake slices with decadent whipped cream layers. Pick multiple tub flavors in one spot.'}
+                  </p>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#2D161A]">
-                  Artisan Cake Tubs
-                </h2>
-                <p className="text-xs sm:text-sm text-[#735659] mt-1 max-h-16 overflow-y-auto pr-1">
-                  {tubsItem?.description ||
-                    'Same flavors as cake slices with decadent whipped cream layers. Pick multiple tub flavors in one spot.'}
-                </p>
+                {catalogMedia[getMenuProductMediaKey('item_cake_tubs')] && (
+                  <CatalogPhotoThumb
+                    src={catalogMedia[getMenuProductMediaKey('item_cake_tubs')]}
+                    alt="Artisan Cake Tubs"
+                    sizeClassName="w-12 h-12"
+                    onEnlarge={() =>
+                      setEnlargedPhoto({
+                        url: catalogMedia[getMenuProductMediaKey('item_cake_tubs')],
+                        title: 'Artisan Cake Tubs',
+                        subtitle: tubsItem?.tagline || 'Dessert Tubs'
+                      })
+                    }
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -2216,29 +2315,46 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                   const count = tubCounts[t.id] || 0;
                   const tubAvail = isTubFlavorAvailable(t.id, t.name);
                   const livePrice = t.price;
+                  const tubImg = catalogMedia[getMenuOptionMediaKey('item_cake_tubs', t.name)];
 
                   return (
                     <div
                       key={t.id}
-                      className={`rounded-2xl border p-4 flex items-center justify-between shadow-2xs ${
+                      className={`rounded-2xl border p-4 flex items-center justify-between gap-2.5 shadow-2xs ${
                         !tubAvail
                           ? 'bg-gray-50 border-gray-200 opacity-60'
                           : 'border-[#D8C4AC] bg-[#EEE4DA]/60'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-serif font-bold text-base text-[#2D161A]">{t.name}</h4>
-                          {!tubAvail && (
-                            <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                              Unavailable
-                            </span>
-                          )}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {tubImg && (
+                          <CatalogPhotoThumb
+                            src={tubImg}
+                            alt={t.name}
+                            sizeClassName="w-10 h-10 mt-0.5"
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: tubImg,
+                                title: `${t.name} Cake Tub`,
+                                subtitle: t.desc
+                              })
+                            }
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-serif font-bold text-base text-[#2D161A] truncate">{t.name}</h4>
+                            {!tubAvail && (
+                              <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200 shrink-0">
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                            ₦{livePrice.toLocaleString()} each
+                          </p>
+                          <p className="text-[11px] text-[#735659] mt-0.5">{t.desc}</p>
                         </div>
-                        <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                          ₦{livePrice.toLocaleString()} each
-                        </p>
-                        <p className="text-[11px] text-[#735659] mt-0.5">{t.desc}</p>
                       </div>
 
                       <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -2333,27 +2449,43 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div
-                  className={`rounded-2xl border p-4 flex items-center justify-between ${
+                  className={`rounded-2xl border p-4 flex items-center justify-between gap-2.5 ${
                     !isChinChinPackAvailable
                       ? 'bg-gray-50 border-gray-200 opacity-60'
                       : 'border-[#D8C4AC] bg-[#EEE4DA]/60'
                   }`}
                 >
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="font-serif font-bold text-base text-[#2D161A]">Chin Chin Sachet</h4>
-                      {!isChinChinPackAvailable && (
-                        <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                          Unavailable
-                        </span>
-                      )}
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {catalogMedia[getMenuOptionMediaKey('item_chin_chin', 'Pack')] && (
+                      <CatalogPhotoThumb
+                        src={catalogMedia[getMenuOptionMediaKey('item_chin_chin', 'Pack')]}
+                        alt="Chin Chin Sachet"
+                        sizeClassName="w-10 h-10 mt-0.5"
+                        onEnlarge={() =>
+                          setEnlargedPhoto({
+                            url: catalogMedia[getMenuOptionMediaKey('item_chin_chin', 'Pack')],
+                            title: 'Chin Chin Sachet (Pack)',
+                            subtitle: chinChinItem?.optionDescriptions?.['Pack'] || 'Sealed snack sachet'
+                          })
+                        }
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="font-serif font-bold text-base text-[#2D161A]">Chin Chin Sachet</h4>
+                        {!isChinChinPackAvailable && (
+                          <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
+                            Unavailable
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                        ₦{packUnitPrice.toLocaleString()} each
+                      </p>
+                      <p className="text-[11px] text-[#735659] mt-0.5">
+                        {chinChinItem?.optionDescriptions?.['Pack'] || 'Sealed snack sachet for personal craving'}
+                      </p>
                     </div>
-                    <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                      ₦{packUnitPrice.toLocaleString()} each
-                    </p>
-                    <p className="text-[11px] text-[#735659] mt-0.5">
-                      {chinChinItem?.optionDescriptions?.['Pack'] || 'Sealed snack sachet for personal craving'}
-                    </p>
                   </div>
 
                   <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -2378,27 +2510,43 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                 </div>
 
                 <div
-                  className={`rounded-2xl border p-4 flex items-center justify-between ${
+                  className={`rounded-2xl border p-4 flex items-center justify-between gap-2.5 ${
                     !isChinChinBottleAvailable
                       ? 'bg-gray-50 border-gray-200 opacity-60'
                       : 'border-[#D8C4AC] bg-[#EEE4DA]/60'
                   }`}
                 >
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="font-serif font-bold text-base text-[#2D161A]">Chin Chin Bottle</h4>
-                      {!isChinChinBottleAvailable && (
-                        <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                          Unavailable
-                        </span>
-                      )}
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {catalogMedia[getMenuOptionMediaKey('item_chin_chin', 'Bottle')] && (
+                      <CatalogPhotoThumb
+                        src={catalogMedia[getMenuOptionMediaKey('item_chin_chin', 'Bottle')]}
+                        alt="Chin Chin Bottle"
+                        sizeClassName="w-10 h-10 mt-0.5"
+                        onEnlarge={() =>
+                          setEnlargedPhoto({
+                            url: catalogMedia[getMenuOptionMediaKey('item_chin_chin', 'Bottle')],
+                            title: 'Chin Chin Bottle',
+                            subtitle: chinChinItem?.optionDescriptions?.['Bottle'] || 'Airtight pantry jar'
+                          })
+                        }
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="font-serif font-bold text-base text-[#2D161A]">Chin Chin Bottle</h4>
+                        {!isChinChinBottleAvailable && (
+                          <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
+                            Unavailable
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                        ₦{bottleUnitPrice.toLocaleString()} each
+                      </p>
+                      <p className="text-[11px] text-[#735659] mt-0.5">
+                        {chinChinItem?.optionDescriptions?.['Bottle'] || 'Airtight pantry jar with ribbon finish'}
+                      </p>
                     </div>
-                    <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                      ₦{bottleUnitPrice.toLocaleString()} each
-                    </p>
-                    <p className="text-[11px] text-[#735659] mt-0.5">
-                      {chinChinItem?.optionDescriptions?.['Bottle'] || 'Airtight pantry jar with ribbon finish'}
-                    </p>
                   </div>
 
                   <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -2490,6 +2638,8 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {PIE_PACKAGES.map((pkg) => {
                   const typeAvail = isPieTypeAvailable(pkg.type);
+                  const customPieImg = catalogMedia[getMenuOptionMediaKey('item_mini_pies', pkg.type)];
+                  const resolvedPieImg = customPieImg || pkg.imageUrl;
                   return (
                     <div
                       key={pkg.id}
@@ -2500,11 +2650,22 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                       }`}
                     >
                       <div>
-                        <div className="aspect-[16/10] w-full overflow-hidden bg-[#D8C4AC] relative">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnlargedPhoto({
+                              url: resolvedPieImg,
+                              title: pkg.name,
+                              subtitle: piesItem?.optionDescriptions?.[pkg.type] || pkg.desc
+                            })
+                          }
+                          title={`Tap to enlarge ${pkg.name}`}
+                          className="aspect-[16/10] w-full overflow-hidden bg-[#D8C4AC] relative block cursor-zoom-in group"
+                        >
                           <img
-                            src={pkg.imageUrl}
+                            src={resolvedPieImg}
                             alt={pkg.name}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                           />
                           {pkg.type === 'combo' && (
                             <span className="absolute top-3 left-3 rounded-lg bg-[#4D0E13] text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider shadow-xs">
@@ -2516,7 +2677,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                               Unavailable
                             </span>
                           )}
-                        </div>
+                        </button>
                         <div className="p-4 space-y-1.5">
                           <h3 className="font-serif font-bold text-lg text-[#2D161A]">{pkg.name}</h3>
                           <p className="text-xs text-[#735659] leading-relaxed">
@@ -2608,29 +2769,46 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                     smallChopsItem?.optionDescriptions?.[sc.id] ||
                     smallChopsItem?.optionDescriptions?.[sc.name] ||
                     sc.desc;
+                  const scImg = catalogMedia[getMenuOptionMediaKey('item_small_chops', sc.id)];
 
                   return (
                     <div
                       key={sc.id}
-                      className={`rounded-2xl border p-4 flex items-center justify-between shadow-2xs ${
+                      className={`rounded-2xl border p-4 flex items-center justify-between gap-2.5 shadow-2xs ${
                         !sizeAvail
                           ? 'bg-gray-50 border-gray-200 opacity-60'
                           : 'border-[#D8C4AC] bg-[#EEE4DA]/60'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-serif font-bold text-base text-[#2D161A]">{sc.name}</h4>
-                          {!sizeAvail && (
-                            <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                              Unavailable
-                            </span>
-                          )}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {scImg && (
+                          <CatalogPhotoThumb
+                            src={scImg}
+                            alt={sc.name}
+                            sizeClassName="w-10 h-10 mt-0.5"
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: scImg,
+                                title: sc.name,
+                                subtitle: scDesc
+                              })
+                            }
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-serif font-bold text-base text-[#2D161A] truncate">{sc.name}</h4>
+                            {!sizeAvail && (
+                              <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200 shrink-0">
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                            ₦{livePrice.toLocaleString()}
+                          </p>
+                          <p className="text-[11px] text-[#735659] mt-0.5">{scDesc}</p>
                         </div>
-                        <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                          ₦{livePrice.toLocaleString()}
-                        </p>
-                        <p className="text-[11px] text-[#735659] mt-0.5">{scDesc}</p>
                       </div>
 
                       <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -2758,31 +2936,48 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                     proteinItem?.optionDescriptions?.[item.id] ||
                     proteinItem?.optionDescriptions?.[item.name] ||
                     item.desc;
+                  const protImg = catalogMedia[getMenuOptionMediaKey('item_peppered_protein', item.id)];
 
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-2xl border p-4 flex items-center justify-between shadow-2xs ${
+                      className={`rounded-2xl border p-4 flex items-center justify-between gap-2.5 shadow-2xs ${
                         !itemAvail
                           ? 'bg-gray-50 border-gray-200 opacity-60'
                           : 'border-[#D8C4AC] bg-[#EEE4DA]/60'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-serif font-bold text-base text-[#2D161A]">{item.name}</h4>
-                          {!itemAvail && (
-                            <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">
-                              Unavailable
-                            </span>
-                          )}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {protImg && (
+                          <CatalogPhotoThumb
+                            src={protImg}
+                            alt={item.name}
+                            sizeClassName="w-10 h-10 mt-0.5"
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: protImg,
+                                title: item.name,
+                                subtitle: protDesc
+                              })
+                            }
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-serif font-bold text-base text-[#2D161A] truncate">{item.name}</h4>
+                            {!itemAvail && (
+                              <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200 shrink-0">
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
+                            {proteinSize
+                              ? `₦${price.toLocaleString()} (${proteinSize.toUpperCase()})`
+                              : `From ₦${item.midiPrice.toLocaleString()} · Pick size`}
+                          </p>
+                          <p className="text-[11px] text-[#735659] mt-0.5">{protDesc}</p>
                         </div>
-                        <p className="font-mono text-xs text-[#4D0E13] font-semibold tabular-nums">
-                          {proteinSize
-                            ? `₦${price.toLocaleString()} (${proteinSize.toUpperCase()})`
-                            : `From ₦${item.midiPrice.toLocaleString()} · Pick size`}
-                        </p>
-                        <p className="text-[11px] text-[#735659] mt-0.5">{protDesc}</p>
                       </div>
 
                       <div className="flex items-center gap-2 rounded-xl bg-white border border-[#D8C4AC] p-1">
@@ -2877,7 +3072,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
                   <label className="font-semibold text-[#4D0E13] block mb-1">Shape:</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -2886,7 +3081,7 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                         key={s}
                         disabled={!isPlainCakesAvailable}
                         onClick={() => setPlainShape(s)}
-                        className={`py-2 rounded-xl border text-center font-bold transition disabled:opacity-50 ${
+                        className={`py-2.5 rounded-xl border text-center font-bold transition disabled:opacity-50 ${
                           plainShape === s
                             ? 'bg-[#4D0E13] text-white border-[#4D0E13]'
                             : 'bg-white border-[#D8C4AC] text-[#52393B] hover:bg-[#F6EFEA]'
@@ -2917,40 +3112,53 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                     })}
                   </select>
                 </div>
+              </div>
 
-                <div className="lg:col-span-2">
-                  <label className="font-semibold text-[#4D0E13] block mb-1">
-                    Select One Cake Flavor (Single Flavor per Cake):
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {livePlainFlavors.map((fl) => {
-                      const isSel = plainFlavor === fl;
-                      const flAvail = isPlainFlavorAvailable(fl);
-                      return (
-                        <button
-                          key={fl}
-                          type="button"
-                          disabled={!flAvail}
-                          onClick={() => setPlainFlavor(fl)}
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
-                            !flAvail
-                              ? 'bg-gray-100 border-gray-200 text-gray-400 line-through cursor-not-allowed'
-                              : isSel
-                              ? 'bg-[#4D0E13] text-white border-[#4D0E13] font-bold shadow-xs'
-                              : 'bg-white border-[#D8C4AC] text-[#52393B] hover:bg-[#F6EFEA]'
-                          }`}
-                        >
-                          {fl}{!flAvail ? ' (Out)' : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {plainFlavor && plainCakesItem?.flavorDescriptions?.[plainFlavor] && (
-                    <p className="mt-2 text-[11px] text-[#735659] italic max-h-12 overflow-y-auto pr-1">
-                      <strong className="not-italic text-[#4D0E13]">{plainFlavor}:</strong>{' '}
-                      {plainCakesItem.flavorDescriptions[plainFlavor]}
-                    </p>
-                  )}
+              {/* Plain Cake Flavours Box (Restored 2-column centered layout) */}
+              <div className="rounded-2xl border border-[#D8C4AC] bg-[#FBF7F2] p-4 sm:p-5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-mono font-bold tracking-wider uppercase text-[#4A0E17]">
+                    CAKE FLAVOUR (SINGLE FLAVOUR PER CAKE)
+                  </h4>
+                  <span className="inline-block rounded-full bg-white border border-[#C8A49F] px-3 py-1 text-[11px] font-bold text-[#4A0E17]">
+                    {plainFlavor || 'None selected'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  {livePlainFlavors.map((fl) => {
+                    const isSel = plainFlavor === fl;
+                    const flAvail = isPlainFlavorAvailable(fl);
+                    const flImg = catalogMedia[getMenuOptionMediaKey('item_plain_cakes', fl)];
+                    const flTagline =
+                      plainCakesItem?.flavorDescriptions?.[fl] ||
+                      studioTaglines.customCakeFlavorTaglines[fl];
+                    const liveFlPrice =
+                      plainShape && plainInches
+                        ? `₦${getPlainCakeLivePrice(plainInches, fl, plainShape).toLocaleString()}`
+                        : undefined;
+                    return (
+                      <CakeFlavorOptionCard
+                        key={fl}
+                        flavor={fl}
+                        tagline={flTagline}
+                        priceLabel={liveFlPrice}
+                        selected={isSel}
+                        available={flAvail}
+                        unavailableLabel="Out of stock"
+                        imageUrl={flImg}
+                        onSelect={() => setPlainFlavor(fl)}
+                        onEnlargeImage={() =>
+                          flImg &&
+                          setEnlargedPhoto({
+                            url: flImg,
+                            title: `Plain Cake · ${fl}`,
+                            subtitle: flTagline
+                          })
+                        }
+                      />
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2959,20 +3167,20 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#4A0E17]">
-                      Optional Fillings
+                      Optional Filling (Max 1 per cake flavor)
                     </h4>
                     <p className="text-[11px] text-[#735659] mt-0.5">
                       {plainFlavor ? (
                         <>
-                          Best pairings for <strong className="text-[#4A0E17]">{plainFlavor}</strong> are marked. Leave empty or select No Filling for Sponge only (₦0).
+                          You can pick 1 filling for <strong className="text-[#4A0E17]">{plainFlavor}</strong> (best pairings are marked). Leave empty or select No Filling for Sponge only (₦0).
                         </>
                       ) : (
-                        'Pick a flavour above to see best pairings. Leave empty or select No Filling for Sponge only (₦0).'
+                        'You can pick 1 filling per cake flavour. Pick a flavour above to see best pairings, or select No Filling for Sponge only (₦0).'
                       )}
                     </p>
                   </div>
                   <span className="inline-block rounded-full bg-white border border-[#C8A49F] px-3 py-1 text-[11px] font-bold text-[#4A0E17] tabular-nums shrink-0">
-                    {plainFillings.length === 0 ? 'Unfilled (₦0)' : `${plainFillings.length} selected`}
+                    {plainFillings.length === 0 ? 'Unfilled (₦0)' : '1 of 1 selected'}
                   </span>
                 </div>
 
@@ -3004,16 +3212,15 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                     const isBestPair =
                       isFilAvail &&
                       Boolean(plainFlavor) &&
-                      fil.bestPairingFlavors?.some((bp) =>
-                        plainFlavor.toLowerCase().includes(bp.toLowerCase())
-                      );
+                      flavorMatchesBestPairing([plainFlavor], fil.bestPairingFlavors);
+                    const filImg = catalogMedia[getFillingMediaKey(fil.id)];
                     return (
                       <button
                         key={fil.id}
                         type="button"
                         disabled={!isPlainCakesAvailable || !isFilAvail}
                         onClick={() => togglePlainFilling(fil.id)}
-                        className={`min-h-[56px] px-3 py-2.5 rounded-3xl border transition flex flex-col items-center justify-center text-center gap-0.5 disabled:opacity-50 ${
+                        className={`min-h-[60px] px-3 py-2.5 rounded-3xl border transition flex items-center gap-2.5 text-left disabled:opacity-50 ${
                           !isFilAvail
                             ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
                             : isSel
@@ -3023,31 +3230,48 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                             : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
                         }`}
                       >
-                        <span className="text-xs leading-snug line-clamp-2 flex items-center justify-center gap-1">
-                          {isSel && <Check className="w-3 h-3 shrink-0" />}
-                          <span>{fil.name}</span>
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono tabular-nums ${
-                            !isFilAvail
-                              ? 'text-red-600 font-semibold'
-                              : isSel
-                              ? 'text-white/90'
-                              : 'text-[#4A0E17] font-bold'
-                          }`}
-                        >
-                          {!isFilAvail ? 'Out of stock' : `+₦${fil.price.toLocaleString()}`}
-                        </span>
-                        {isBestPair && (
+                        {filImg && (
+                          <CatalogPhotoThumb
+                            src={filImg}
+                            alt={fil.name}
+                            sizeClassName="w-8 h-8"
+                            insideInteractiveControl
+                            onEnlarge={() =>
+                              setEnlargedPhoto({
+                                url: filImg,
+                                title: fil.name,
+                                subtitle: fil.description
+                              })
+                            }
+                          />
+                        )}
+                        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                          <span className="text-xs leading-snug line-clamp-2 flex items-center gap-1">
+                            {isSel && <Check className="w-3 h-3 shrink-0" />}
+                            <span>{fil.name}</span>
+                          </span>
                           <span
-                            className={`inline-flex items-center gap-1 text-[9px] font-medium leading-none mt-0.5 ${
-                              isSel ? 'text-[#F3D7D0]' : 'text-[#8E2A37]'
+                            className={`text-[10px] font-mono tabular-nums ${
+                              !isFilAvail
+                                ? 'text-red-600 font-semibold'
+                                : isSel
+                                ? 'text-white/90'
+                                : 'text-[#4A0E17] font-bold'
                             }`}
                           >
-                            <Star className="w-2.5 h-2.5 fill-current shrink-0" />
-                            Best Pairing
+                            {!isFilAvail ? 'Out of stock' : `+₦${fil.price.toLocaleString()}`}
                           </span>
-                        )}
+                          {isBestPair && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[9px] font-medium leading-none mt-0.5 ${
+                                isSel ? 'text-[#F3D7D0]' : 'text-[#8E2A37]'
+                              }`}
+                            >
+                              <Star className="w-2.5 h-2.5 fill-current shrink-0" />
+                              Best Pairing
+                            </span>
+                          )}
+                        </div>
                       </button>
                     );
                   })}
@@ -3102,7 +3326,10 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                         className="flex items-center justify-between p-3 rounded-xl bg-white border border-[#C8A49F] text-xs"
                       >
                         <div>
-                          <strong>Cake #{idx + 1}:</strong> {c.shape} · {c.inches}" · Flavor: {c.flavor} · Fillings: {c.fillings.length}
+                          <strong>Cake #{idx + 1}:</strong> {c.shape} · {c.inches}&quot; · Flavor: {c.flavor} · Filling:{' '}
+                          {c.fillings.length > 0
+                            ? cakeFillings.find((x) => x.id === c.fillings[0])?.name || '1 selected'
+                            : 'None'}
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="font-mono font-bold text-[#4D0E13] tabular-nums">
@@ -3198,13 +3425,13 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-xs">
+              <div className="space-y-5 text-xs">
                 {/* Size Selection (6, 7, 8) */}
                 <div className="space-y-2">
                   <label className="font-semibold text-[#4D0E13] block">
                     1. Choose Loaf Size (6, 7, or 8):
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-2 max-w-xl">
                     {liveCakeLoafSizes.map((sz) => {
                       const szAvail = isCakeLoafSizeAvailable(sz);
                       const isSel = cakeLoafSize === sz;
@@ -3246,12 +3473,18 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                   </div>
                 </div>
 
-                {/* Flavor & Custom Flavor Selection */}
-                <div className="lg:col-span-2 space-y-3">
-                  <label className="font-semibold text-[#4D0E13] block">
-                    2. Pick Any Flavor or Enter a Custom Flavor (Price Updates Instantly):
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
+                {/* Flavor & Custom Flavor Selection (Restored 2-column box design) */}
+                <div className="rounded-2xl border border-[#D8C4AC] bg-[#FBF7F2] p-4 sm:p-5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-mono font-bold tracking-wider uppercase text-[#4A0E17]">
+                      2. CAKE LOAF FLAVOURS (PRICE UPDATES INSTANTLY)
+                    </h4>
+                    <span className="inline-block rounded-full bg-white border border-[#C8A49F] px-3 py-1 text-[11px] font-bold text-[#4A0E17]">
+                      {cakeLoafSelection.hasFlavor ? cakeLoafSelection.displayFlavor : 'None selected'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
                     {liveCakeLoafFlavors.map((fl) => {
                       const isSel = cakeLoafFlavorChoice === fl;
                       const flAvail = isCakeLoafFlavorOptionAvailable(fl);
@@ -3260,41 +3493,60 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                           ? cakeLoafItem?.optionAvailability?.[`${cakeLoafSize} · ${fl}`] !== false
                           : true;
                       const isRowAvail = flAvail && comboAvail;
+                      const flImg = catalogMedia[getMenuOptionMediaKey('item_cake_loaf', fl)];
+                      const flTagline =
+                        cakeLoafItem?.flavorDescriptions?.[fl] ||
+                        studioTaglines.customCakeFlavorTaglines[fl];
+                      const loafSizePrice =
+                        cakeLoafSize !== null && isRowAvail
+                          ? `₦${getCakeLoafUnitPriceForSize(cakeLoafSize, fl).toLocaleString()}`
+                          : undefined;
                       return (
-                        <button
+                        <CakeFlavorOptionCard
                           key={fl}
-                          type="button"
-                          onClick={() => setCakeLoafFlavorChoice(fl)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                            isSel
-                              ? isRowAvail
-                                ? 'bg-[#4D0E13] text-white border-[#4D0E13] font-bold shadow-xs'
-                                : 'bg-red-700 text-white border-red-700 font-bold shadow-xs'
-                              : !isRowAvail
-                              ? 'bg-gray-50 border-gray-300 text-gray-500 hover:bg-red-50 hover:text-red-700'
-                              : 'bg-white border-[#D8C4AC] text-[#52393B] hover:bg-[#F6EFEA]'
-                          }`}
-                        >
-                          {fl}
-                          {!isRowAvail ? ' · Not available' : ''}
-                        </button>
+                          flavor={fl}
+                          tagline={flTagline}
+                          priceLabel={loafSizePrice}
+                          selected={isSel}
+                          available={isRowAvail}
+                          unavailableLabel="Not available"
+                          imageUrl={flImg}
+                          onSelect={() => setCakeLoafFlavorChoice(fl)}
+                          onEnlargeImage={() =>
+                            flImg &&
+                            setEnlargedPhoto({
+                              url: flImg,
+                              title: `Cake Loaf · ${fl}`,
+                              subtitle: flTagline
+                            })
+                          }
+                        />
                       );
                     })}
                     <button
                       type="button"
                       onClick={() => setCakeLoafFlavorChoice('__CUSTOM__')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                      className={`min-h-[74px] w-full px-3 py-3 rounded-2xl border transition flex flex-col items-center justify-center text-center gap-0.5 ${
                         cakeLoafFlavorChoice === '__CUSTOM__'
                           ? 'bg-[#4D0E13] text-white border-[#4D0E13] shadow-xs'
                           : 'bg-[#EEE4DA] border-[#C8A49F] text-[#4D0E13] hover:bg-[#F6EFEA]'
                       }`}
                     >
-                      + Custom Flavor
+                      <span className="font-semibold text-[13px] sm:text-sm leading-snug">
+                        + Custom Flavor
+                      </span>
+                      <span
+                        className={`text-[11px] font-normal leading-tight ${
+                          cakeLoafFlavorChoice === '__CUSTOM__' ? 'text-white/80' : 'text-[#735659]'
+                        }`}
+                      >
+                        Request a custom flavour
+                      </span>
                     </button>
                   </div>
 
                   {cakeLoafFlavorChoice === '__CUSTOM__' && (
-                    <div className="rounded-2xl border border-[#C8A49F] bg-[#F6EFEA]/70 p-3.5 space-y-2">
+                    <div className="rounded-2xl border border-[#C8A49F] bg-white p-3.5 space-y-2">
                       <label className="text-[11px] font-bold uppercase tracking-wider text-[#4D0E13] block">
                         Enter Custom Flavor Name
                       </label>
@@ -3310,16 +3562,6 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                       </p>
                     </div>
                   )}
-
-                  {cakeLoafSelection.matchedFlavor &&
-                    cakeLoafItem?.flavorDescriptions?.[cakeLoafSelection.matchedFlavor] && (
-                      <p className="text-[11px] text-[#735659] italic max-h-12 overflow-y-auto pr-1">
-                        <strong className="not-italic text-[#4D0E13]">
-                          {cakeLoafSelection.matchedFlavor}:
-                        </strong>{' '}
-                        {cakeLoafItem.flavorDescriptions[cakeLoafSelection.matchedFlavor]}
-                      </p>
-                    )}
                 </div>
               </div>
 
@@ -3478,14 +3720,30 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                         }`}
                       >
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              {ci.tagline && (
-                                <span className="text-[10px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold block max-w-full overflow-x-auto whitespace-nowrap no-scrollbar">
-                                  {ci.tagline}
-                                </span>
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              {catalogMedia[getMenuProductMediaKey(ci.id)] && (
+                                <CatalogPhotoThumb
+                                  src={catalogMedia[getMenuProductMediaKey(ci.id)]}
+                                  alt={ci.name}
+                                  sizeClassName="w-11 h-11 mt-0.5"
+                                  onEnlarge={() =>
+                                    setEnlargedPhoto({
+                                      url: catalogMedia[getMenuProductMediaKey(ci.id)],
+                                      title: ci.name,
+                                      subtitle: ci.description
+                                    })
+                                  }
+                                />
                               )}
-                              <h3 className="font-serif font-bold text-lg text-[#2D161A]">{ci.name}</h3>
+                              <div className="min-w-0">
+                                {ci.tagline && (
+                                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#4D0E13] font-semibold block max-w-full overflow-x-auto whitespace-nowrap no-scrollbar">
+                                    {ci.tagline}
+                                  </span>
+                                )}
+                                <h3 className="font-serif font-bold text-lg text-[#2D161A] truncate">{ci.name}</h3>
+                              </div>
                             </div>
                             {!avail && (
                               <span className="text-[10px] font-bold uppercase bg-red-100 text-red-700 px-2 py-0.5 rounded border border-red-200 shrink-0">
@@ -3499,36 +3757,43 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
                           <p className="text-xs text-[#735659] max-h-16 overflow-y-auto pr-1">{ci.description}</p>
                           {customFlavors.length > 0 && (
                             <div className="space-y-1.5 pt-1">
-                              <div className="flex flex-wrap gap-1.5">
+                              <div className="grid grid-cols-2 gap-2">
                                 {customFlavors.map((fl) => {
                                   const flAvail = ci.optionAvailability?.[fl] !== false;
                                   const isSel = selectedFlav === fl;
+                                  const flImg = catalogMedia[getMenuOptionMediaKey(ci.id, fl)];
+                                  const flTagline =
+                                    ci.flavorDescriptions?.[fl] ||
+                                    studioTaglines.customCakeFlavorTaglines[fl];
+                                  const flPrice =
+                                    ci.priceMatrix?.[fl] !== undefined
+                                      ? `₦${ci.priceMatrix[fl].toLocaleString()}`
+                                      : undefined;
                                   return (
-                                    <button
+                                    <CakeFlavorOptionCard
                                       key={fl}
-                                      type="button"
-                                      disabled={!flAvail}
-                                      onClick={() =>
+                                      flavor={fl}
+                                      tagline={flTagline}
+                                      priceLabel={flPrice}
+                                      selected={isSel}
+                                      available={flAvail}
+                                      imageUrl={flImg}
+                                      compact
+                                      onSelect={() =>
                                         setCustomFlavorSelections((prev) => ({ ...prev, [ci.id]: fl }))
                                       }
-                                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                                        !flAvail
-                                          ? 'bg-gray-100 border-gray-200 text-gray-400 line-through cursor-not-allowed'
-                                          : isSel
-                                          ? 'bg-[#4D0E13] text-white border-[#4D0E13]'
-                                          : 'bg-white border-[#D8C4AC] text-[#2D161A] hover:bg-[#F6EFEA]'
-                                      }`}
-                                    >
-                                      {fl}
-                                    </button>
+                                      onEnlargeImage={() =>
+                                        flImg &&
+                                        setEnlargedPhoto({
+                                          url: flImg,
+                                          title: `${ci.name} · ${fl}`,
+                                          subtitle: flTagline
+                                        })
+                                      }
+                                    />
                                   );
                                 })}
                               </div>
-                              {selectedFlav && ci.flavorDescriptions?.[selectedFlav] && (
-                                <p className="text-[11px] text-[#735659] italic max-h-12 overflow-y-auto pr-1">
-                                  {ci.flavorDescriptions[selectedFlav]}
-                                </p>
-                              )}
                             </div>
                           )}
                         </div>
@@ -3581,6 +3846,11 @@ export const MenuView: React.FC<MenuViewProps> = ({ setCurrentTab }) => {
           })()}
         </div>
       )}
+
+      <CatalogPhotoLightbox
+        photo={enlargedPhoto}
+        onClose={() => setEnlargedPhoto(null)}
+      />
     </div>
   );
 };

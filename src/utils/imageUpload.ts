@@ -44,6 +44,12 @@ export const compressInspoImageFile = async (
   });
 };
 
+export const compressCatalogImageFile = async (
+  file: File,
+  maxDimension = 480,
+  quality = 0.66
+): Promise<string> => compressInspoImageFile(file, maxDimension, quality);
+
 export const compressInspoImages = async (
   files: FileList | File[],
   existing: string[] = [],

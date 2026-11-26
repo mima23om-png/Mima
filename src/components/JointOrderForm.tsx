@@ -36,10 +36,23 @@ import {
   LAYERED_CAKE_RULE_ITEMS,
   TIERED_CAKE_RULE_ITEMS,
   canAddExtraHalfFilling,
+  flavorMatchesBestPairing,
   getHalfFillingPrice,
   getMaxFillingsForCategory,
   getMaxFlavorsForCategory
 } from '../utils/cakeRules';
+import { SpongeLayerIllustration, TieredCakeSilhouette } from './CakeStructureIllustrations';
+import {
+  CatalogPhotoLightbox,
+  CatalogPhotoThumb,
+  EnlargedCatalogPhoto
+} from './CatalogPhotoThumb';
+import {
+  getBentoComboMediaKey,
+  getCustomFlavorMediaKey,
+  getFillingMediaKey
+} from '../utils/catalogMedia';
+import { CakeFlavorOptionCard } from './CakeFlavorOptionCard';
 
 interface JointOrderFormProps {
   isJointOrder: boolean;
@@ -74,8 +87,12 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
     currentClient,
     customerAuthEmail,
     bakerySettings,
+    studioTaglines,
+    catalogMedia,
     notify
   } = useBakery();
+
+  const [enlargedPhoto, setEnlargedPhoto] = useState<EnlargedCatalogPhoto | null>(null);
 
   const studioAvailableFlavors = React.useMemo(() => {
     const customPlain = menuItems.find((m) => m.id === 'item_plain_cakes')?.flavorOptions || [];
@@ -113,9 +130,11 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
   const [jointExtraHalfFilling, setJointExtraHalfFilling] = useState<string>('');
   const cupcakesMenuCfg = menuItems.find((m) => m.id === 'item_cupcakes');
   const isJointButtercreamAvail =
+    customCakeAvailability.frostingAvailability?.['American Buttercream'] !== false &&
     cupcakesMenuCfg?.optionAvailability?.['frosting_American Buttercream'] !== false &&
     cupcakesMenuCfg?.optionAvailability?.['American Buttercream'] !== false;
   const isJointWhippedAvail =
+    customCakeAvailability.frostingAvailability?.['Whipped Cream'] !== false &&
     cupcakesMenuCfg?.optionAvailability?.['frosting_Whipped Cream'] !== false &&
     cupcakesMenuCfg?.optionAvailability?.['Whipped Cream'] !== false;
 
@@ -316,11 +335,7 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
       notify(`${filObjCheck.name} filling is currently out of stock.`, 'warning');
       return;
     }
-    if (
-      jointAllowsExtraHalf &&
-      jointExtraHalfFilling === fillingId &&
-      jointFillings.length >= jointMaxFillings
-    ) {
+    if (jointAllowsExtraHalf && jointExtraHalfFilling === fillingId) {
       setJointExtraHalfFilling('');
       return;
     }
@@ -332,12 +347,12 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
       setJointFillings((prev) => [...prev, fillingId]);
       return;
     }
-    if (jointAllowsExtraHalf && !jointExtraHalfFilling) {
+    if (jointAllowsExtraHalf) {
       const filObj = cakeFillings.find((f) => f.id === fillingId);
       const halfPrice = getHalfFillingPrice(filObj?.price || 0);
       setJointExtraHalfFilling(fillingId);
       notify(
-        `Added ${filObj?.name || 'filling'} as your optional extra half filling at half price (+₦${halfPrice.toLocaleString()}).`,
+        `Selected ${filObj?.name || 'filling'} as half filling at 50% off (+₦${halfPrice.toLocaleString()}).`,
         'success'
       );
       return;
@@ -349,21 +364,9 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
           : jointCakeCategory === 'bento_combo'
           ? 'Bento combo'
           : `${jointLayers}-layer cake`
-      } allows up to ${jointMaxFillings} ${jointMaxFillings === 1 ? 'filling' : 'fillings'}${
-        jointAllowsExtraHalf ? ' plus 1 optional extra half filling at half price' : ''
-      }.`,
+      } allows up to ${jointMaxFillings} ${jointMaxFillings === 1 ? 'filling' : 'fillings'}.`,
       'warning'
     );
-  };
-
-  const toggleJointExtraHalfFilling = (fillingId: string) => {
-    if (!jointAllowsExtraHalf) return;
-    const filObjCheck = cakeFillings.find((f) => f.id === fillingId);
-    if (jointExtraHalfFilling !== fillingId && filObjCheck && filObjCheck.available === false) {
-      notify(`${filObjCheck.name} filling is currently out of stock.`, 'warning');
-      return;
-    }
-    setJointExtraHalfFilling((prev) => (prev === fillingId ? '' : fillingId));
   };
 
   // Checkout Form State
@@ -758,7 +761,7 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                   Bundle with a Bespoke Celebration Cake? (Joint Order)
                 </h3>
                 <p className="text-xs text-[#735659] mt-0.5 leading-relaxed">
-                  Consolidate your standard baked goods pre-order with a custom cake enquiry under one unified order &amp; joint invoice. Custom cakes are never charged in advance — Chef Mima prices them via specification.
+                  Consolidate your standard baked goods pre-order with a custom cake enquiry under one unified order &amp; joint invoice. For a Joint Order, once your specification is issued, <strong>you must pay the complete 100% amount for your baked goods alongside 60% for the custom cake</strong> (or 100% full for both).
                 </p>
               </div>
             </div>
@@ -813,14 +816,17 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
 
           {isJointOrder && (
             <div className="pt-4 border-t border-[#C8A49F] space-y-5 text-xs">
-              {/* Unified Joint Order Schedule Rule */}
-              <div className="rounded-2xl bg-[#34080C] text-white p-4 space-y-1.5 border border-[#4D0E13]">
+              {/* Unified Joint Order Schedule & Payment Policy Rule */}
+              <div className="rounded-2xl bg-[#34080C] text-white p-4 space-y-2 border border-[#4D0E13]">
                 <div className="flex items-center gap-2 font-bold text-[#C8A49F]">
                   <Calendar className="w-4 h-4 shrink-0" />
-                  <span>Joint Order Schedule: Thursday – Saturday Evening Only</span>
+                  <span>Joint Order Rules: Schedule &amp; Payment Breakdown</span>
                 </div>
                 <p className="text-[11px] text-[#EEE4DA]/90 leading-relaxed">
                   Because your baked goods are still on <strong>pre-order</strong> (dispatched Thursday – Saturday evening only), please choose a single day within <strong>Thursday – Saturday</strong> below so both your baked goods and custom celebration cake arrive together.
+                </p>
+                <p className="text-[11px] text-white bg-[#4D0E13]/80 border border-[#C8A49F]/30 rounded-xl px-3 py-2 leading-relaxed">
+                  <strong>Joint Payment Policy:</strong> You must pay the <strong>complete 100% amount for your baked goods (₦{cartTotal.toLocaleString()}) alongside 60% for your custom cake</strong> when your joint invoice is issued (or pay 100% full for both). Any remaining 40% balance applies strictly to the custom cake only.
                 </p>
               </div>
 
@@ -890,43 +896,70 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                         {jointTotalAllocatedCupcakes}/{jointBentoCupcakesCount} cupcakes assigned
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[4, 6, 8].map((count) => (
-                        <button
-                          key={count}
-                          type="button"
-                          onClick={() => handleSelectJointBentoCupcakesCount(count)}
-                          className={`px-3 py-1.5 rounded-lg font-bold border text-xs transition ${
-                            jointBentoCupcakesCount === count
-                              ? 'bg-[#4D0E13] text-white border-[#4D0E13]'
-                              : 'bg-white text-[#2D161A] border-[#D8C4AC]'
-                          }`}
-                        >
-                          Bento + {count} Cupcakes
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {[4, 6, 8].map((count) => {
+                        const comboImg = catalogMedia[getBentoComboMediaKey(count)];
+                        const activeCombo = jointBentoCupcakesCount === count;
+                        return (
+                          <button
+                            key={count}
+                            type="button"
+                            onClick={() => handleSelectJointBentoCupcakesCount(count)}
+                            className={`px-3 py-2 rounded-xl font-bold border text-xs transition flex items-center gap-2 text-left ${
+                              activeCombo
+                                ? 'bg-[#4D0E13] text-white border-[#4D0E13]'
+                                : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#EEE4DA]'
+                            }`}
+                          >
+                            {comboImg && (
+                              <CatalogPhotoThumb
+                                src={comboImg}
+                                alt={`Bento + ${count} Cupcakes`}
+                                sizeClassName="w-8 h-8"
+                                insideInteractiveControl
+                                onEnlarge={() =>
+                                  setEnlargedPhoto({
+                                    url: comboImg,
+                                    title: `Bento + ${count} Cupcakes`,
+                                    subtitle: 'Bento Cake & Cupcakes Combo'
+                                  })
+                                }
+                              />
+                            )}
+                            <span>Bento + {count} Cupcakes</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
                 {jointCakeCategory === 'tiered' && (
-                  <div className="p-3 rounded-xl bg-[#F6EFEA] border border-[#C8A49F] flex items-center justify-between gap-3">
-                    <span className="font-semibold text-[#4D0E13]">Number of Cake Tiers:</span>
-                    <div className="flex gap-1.5">
-                      {[2, 3, 4].map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setJointTiersCount(t)}
-                          className={`px-3 py-1 rounded-lg font-bold border text-xs transition ${
-                            jointTiersCount === t
-                              ? 'bg-[#4D0E13] text-white border-[#4D0E13]'
-                              : 'bg-white text-[#2D161A] border-[#D8C4AC]'
-                          }`}
-                        >
-                          {t} Tiers
-                        </button>
-                      ))}
+                  <div className="p-3 rounded-xl bg-[#F6EFEA] border border-[#C8A49F] space-y-2">
+                    <span className="font-semibold text-[#4D0E13] block">Number of Cake Tiers (2–6 Tiers):</span>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                      {[2, 3, 4, 5, 6].map((t) => {
+                        const activeTier = jointTiersCount === t;
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setJointTiersCount(t)}
+                            className={`px-2 py-2 rounded-xl font-bold border text-xs transition flex flex-col items-center justify-center gap-1 ${
+                              activeTier
+                                ? 'bg-[#4D0E13] text-white border-[#4D0E13]'
+                                : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#EEE4DA]'
+                            }`}
+                          >
+                            <TieredCakeSilhouette
+                              tiers={t}
+                              selected={activeTier}
+                              className="w-12 h-10 shrink-0"
+                            />
+                            <span>{t} Tiers</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -994,8 +1027,8 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                 </div>
 
                 {jointShape === 'rectangle' ? (
-                  <div className="rounded-2xl bg-[#F6EFEA] border border-[#C8A49F] p-4 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-2xl bg-[#F6EFEA] border border-[#C8A49F] p-4 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="font-semibold text-[#4D0E13] block mb-1">
                           Width (6–10&quot;):
@@ -1063,28 +1096,73 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                             ))}
                         </div>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="font-semibold text-[#4D0E13] block mb-1">
-                          Layers (1–6):
-                        </label>
-                        <select
-                          value={jointLayers}
-                          onChange={(e) => {
-                            const nextLayers = parseInt(e.target.value, 10);
-                            setJointLayers(nextLayers);
-                            const nextMax = nextLayers === 1 ? 1 : nextLayers === 2 ? 2 : nextLayers === 3 ? 3 : nextLayers === 4 ? 4 : 5;
-                            setJointFlavors((prev) => (prev.length > nextMax ? prev.slice(0, nextMax) : prev));
-                            if (nextLayers === 1) setJointFillings([]);
-                          }}
-                          className="w-full rounded-xl border border-[#C8A49F] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
-                        >
-                          {[1, 2, 3, 4, 5, 6].map((l) => (
-                            <option key={l} value={l}>
-                              {l} {l === 1 ? 'Layer' : 'Layers'}
-                            </option>
-                          ))}
-                        </select>
+                    <div>
+                      <label className="font-semibold text-[#4D0E13] block mb-2">
+                        Sponge Layers (
+                        {jointCakeCategory === 'bento_combo'
+                          ? '1–2 Layers Max'
+                          : jointCakeCategory === 'bento'
+                          ? '1–4 Layers'
+                          : jointCakeCategory === 'tiered'
+                          ? '2–6 Layers'
+                          : '1–6 Layers'}
+                        ):
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {(jointCakeCategory === 'bento_combo'
+                          ? [1, 2]
+                          : jointCakeCategory === 'bento'
+                          ? [1, 2, 3, 4]
+                          : jointCakeCategory === 'tiered'
+                          ? [2, 3, 4, 5, 6]
+                          : [1, 2, 3, 4, 5, 6]
+                        ).map((l) => {
+                          const activeLayer = jointLayers === l;
+                          return (
+                            <button
+                              key={`j_rect_l_${l}`}
+                              type="button"
+                              onClick={() => {
+                                setJointLayers(l);
+                                const nextMax = getMaxFlavorsForCategory(jointCakeCategory, l);
+                                setJointFlavors((prev) => (prev.length > nextMax ? prev.slice(0, nextMax) : prev));
+                                if (l === 1) setJointFillings([]);
+                              }}
+                              className={`px-2.5 py-2 rounded-2xl border transition flex items-center gap-2 text-left ${
+                                activeLayer
+                                  ? 'bg-[#4D0E13] text-white border-[#4D0E13] shadow-xs'
+                                  : 'bg-white text-[#2D161A] border-[#C8A49F] hover:bg-[#EEE4DA]'
+                              }`}
+                            >
+                              <SpongeLayerIllustration
+                                layers={l}
+                                variant={
+                                  jointCakeCategory === 'bento' || jointCakeCategory === 'bento_combo'
+                                    ? 'bento'
+                                    : 'layered'
+                                }
+                                selected={activeLayer}
+                                className="w-10 h-8 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <span className="font-bold text-xs block leading-tight">
+                                  {l} {l === 1 ? 'Layer' : 'Layers'}
+                                </span>
+                                {l === 1 && (
+                                  <span
+                                    className={`text-[10px] block leading-tight mt-0.5 ${
+                                      activeLayer ? 'text-white/80' : 'text-[#735659]'
+                                    }`}
+                                  >
+                                    Single sponge
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                     {jointRectNote && (
@@ -1094,13 +1172,13 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-4">
                     <div>
                       <label className="font-semibold text-[#4D0E13] block mb-1">Cake Size (Inches):</label>
                       <select
                         value={jointInches}
                         onChange={(e) => setJointInches(parseInt(e.target.value, 10))}
-                        className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
+                        className="w-full sm:w-64 rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
                       >
                         {(jointCakeCategory === 'bento' || jointCakeCategory === 'bento_combo' ? [4, 5] : [6, 7, 8, 9, 10, 12, 14]).map((n) => (
                           <option key={n} value={n}>{n} Inches</option>
@@ -1109,25 +1187,18 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                     </div>
 
                     <div>
-                      <label className="font-semibold text-[#4D0E13] block mb-1">
-                        Layers (
+                      <label className="font-semibold text-[#4D0E13] block mb-2">
+                        Sponge Layers (
                         {jointCakeCategory === 'bento_combo'
-                          ? '1–2'
+                          ? '1–2 Layers Max'
                           : jointCakeCategory === 'bento'
-                          ? '1–4'
+                          ? '1–4 Layers'
                           : jointCakeCategory === 'tiered'
-                          ? '2–6'
-                          : '1–6'}
+                          ? '2–6 Layers'
+                          : '1–6 Layers'}
                         ):
                       </label>
-                      <select
-                        value={jointLayers}
-                        onChange={(e) => {
-                          const nextLayers = parseInt(e.target.value, 10);
-                          setJointLayers(nextLayers);
-                        }}
-                        className="w-full rounded-xl border border-[#D8C4AC] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
-                      >
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {(jointCakeCategory === 'bento_combo'
                           ? [1, 2]
                           : jointCakeCategory === 'bento'
@@ -1135,10 +1206,47 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                           : jointCakeCategory === 'tiered'
                           ? [2, 3, 4, 5, 6]
                           : [1, 2, 3, 4, 5, 6]
-                        ).map((l) => (
-                          <option key={l} value={l}>{l} {l === 1 ? 'Layer' : 'Layers'}</option>
-                        ))}
-                      </select>
+                        ).map((l) => {
+                          const activeLayer = jointLayers === l;
+                          return (
+                            <button
+                              key={`j_std_l_${l}`}
+                              type="button"
+                              onClick={() => setJointLayers(l)}
+                              className={`px-2.5 py-2 rounded-2xl border transition flex items-center gap-2 text-left ${
+                                activeLayer
+                                  ? 'bg-[#4D0E13] text-white border-[#4D0E13] shadow-xs'
+                                  : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#F6EFEA]'
+                              }`}
+                            >
+                              <SpongeLayerIllustration
+                                layers={l}
+                                variant={
+                                  jointCakeCategory === 'bento' || jointCakeCategory === 'bento_combo'
+                                    ? 'bento'
+                                    : 'layered'
+                                }
+                                selected={activeLayer}
+                                className="w-10 h-8 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <span className="font-bold text-xs block leading-tight">
+                                  {l} {l === 1 ? 'Layer' : 'Layers'}
+                                </span>
+                                {l === 1 && (
+                                  <span
+                                    className={`text-[10px] block leading-tight mt-0.5 ${
+                                      activeLayer ? 'text-white/80' : 'text-[#735659]'
+                                    }`}
+                                  >
+                                    Single sponge
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1185,35 +1293,32 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                   )}
                 </div>
 
-                {/* 2-Column Rounded Pill-Box Flavour Selector (#4A0E17 Active) */}
-                <div className="grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                {/* 2-Column Centered Cake Flavour Cards */}
+                <div className="grid grid-cols-2 gap-2.5">
                   {studioAvailableFlavors.map((flavor) => {
                     const isFlavorAvail = customCakeAvailability.flavors[flavor] !== false;
                     const isSelected = jointFlavors.includes(flavor);
+                    const flavorImg = catalogMedia[getCustomFlavorMediaKey(flavor)];
                     return (
-                      <button
+                      <CakeFlavorOptionCard
                         key={flavor}
-                        type="button"
-                        disabled={!isFlavorAvail}
-                        onClick={() => isFlavorAvail && toggleJointFlavor(flavor)}
-                        className={`min-h-[46px] px-3.5 py-2.5 rounded-full border text-center transition flex flex-col items-center justify-center ${
-                          !isFlavorAvail
-                            ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-65'
-                            : isSelected
-                            ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-sm'
-                            : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                        }`}
-                      >
-                        <span className="flex items-center justify-center gap-1.5 max-w-full">
-                          {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                          <span className="truncate">{flavor}</span>
-                        </span>
-                        {!isFlavorAvail && (
-                          <span className="text-[10px] font-mono text-red-600 font-semibold leading-none mt-0.5">
-                            Not available
-                          </span>
-                        )}
-                      </button>
+                        flavor={flavor}
+                        tagline={studioTaglines.customCakeFlavorTaglines[flavor]}
+                        selected={isSelected}
+                        available={isFlavorAvail}
+                        imageUrl={flavorImg}
+                        onSelect={() => isFlavorAvail && toggleJointFlavor(flavor)}
+                        onEnlargeImage={() =>
+                          flavorImg &&
+                          setEnlargedPhoto({
+                            url: flavorImg,
+                            title: flavor,
+                            subtitle:
+                              studioTaglines.customCakeFlavorTaglines[flavor] ||
+                              'Custom Cake Sponge Flavour'
+                          })
+                        }
+                      />
                     );
                   })}
                 </div>
@@ -1327,7 +1432,7 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                         <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-[#4A0E17]">
                           Interior Fillings (Up to {jointMaxFillings}{' '}
                           {jointMaxFillings === 1 ? 'Filling' : 'Fillings'}
-                          {jointAllowsExtraHalf ? ' + Optional Half Filling' : ''})
+                          {jointAllowsExtraHalf ? ' + Half Filling (50% Off)' : ''})
                         </h4>
                         <p className="text-[11px] text-[#735659] mt-0.5">
                           {jointCakeCategory === 'bento'
@@ -1339,13 +1444,14 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                             : jointLayers === 3
                             ? '3-layer cake includes up to 2 interior fillings. '
                             : jointLayers === 4
-                            ? '4-layer cake includes up to 3 interior fillings, plus an optional 1 extra half filling of your choice at half price. '
-                            : `${jointLayers}-layer cake includes up to 4 interior fillings, plus an optional 1 extra half filling of your choice at half price. `}
+                            ? '4-layer cake includes up to 3 full fillings — tap a 4th filling right here to add it as a half filling at half price. '
+                            : `${jointLayers}-layer cake includes up to 4 full fillings — tap a 5th filling right here to add it as a half filling at half price. `}
                           Best pairings for {jointFlavors.length > 0 ? jointFlavors.join(' & ') : 'your sponge'} are subtly marked.
                         </p>
                       </div>
                       <span className="inline-block rounded-full bg-[#F6EFEA] border border-[#C8A49F] px-3 py-1 text-[11px] font-bold text-[#4A0E17] tabular-nums shrink-0">
                         {jointFillings.length} of {jointMaxFillings} selected
+                        {jointAllowsExtraHalf && jointExtraHalfFilling ? ' + ½ Half' : ''}
                       </span>
                     </div>
 
@@ -1379,16 +1485,19 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                         const isSelected = jointFillings.includes(fil.id);
                         const isExtraHalfOnly =
                           jointAllowsExtraHalf && !isSelected && jointExtraHalfFilling === fil.id;
-                        const matched = fil.bestPairingFlavors?.filter((f) => jointFlavors.includes(f)) || [];
-                        const isPairing = isAvail && matched.length > 0;
+                        const isHalfMode =
+                          jointAllowsExtraHalf && jointFillings.length >= jointMaxFillings && !isSelected;
+                        const isPairing =
+                          isAvail && flavorMatchesBestPairing(jointFlavors, fil.bestPairingFlavors);
                         const halfAmt = getHalfFillingPrice(fil.price);
+                        const filImg = catalogMedia[getFillingMediaKey(fil.id)];
                         return (
                           <button
                             key={fil.id}
                             type="button"
                             disabled={!isAvail}
                             onClick={() => isAvail && toggleJointFilling(fil.id)}
-                            className={`min-h-[56px] px-3 py-2.5 rounded-3xl border transition flex flex-col items-center justify-center text-center gap-0.5 ${
+                            className={`min-h-[60px] px-3 py-2.5 rounded-3xl border transition flex items-center gap-2.5 text-left ${
                               !isAvail
                                 ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
                                 : isSelected || isExtraHalfOnly
@@ -1398,107 +1507,67 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                                 : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
                             }`}
                           >
-                            <span className="text-xs leading-snug line-clamp-2 flex items-center justify-center gap-1">
-                              {(isSelected || isExtraHalfOnly) && (
-                                <Check className="w-3 h-3 shrink-0" />
-                              )}
-                              <span>{fil.name}</span>
-                            </span>
-                            <span
-                              className={`text-[10px] font-mono tabular-nums ${
-                                !isAvail
-                                  ? 'text-red-600 font-semibold'
-                                  : isSelected || isExtraHalfOnly
-                                  ? 'text-white/90'
-                                  : 'text-[#4A0E17] font-bold'
-                              }`}
-                            >
-                              {!isAvail
-                                ? 'Out of stock'
-                                : isExtraHalfOnly
-                                ? `Half Filling · +₦${halfAmt.toLocaleString()}`
-                                : `+₦${fil.price.toLocaleString()}`}
-                            </span>
-                            {isPairing && (
+                            {filImg && (
+                              <CatalogPhotoThumb
+                                src={filImg}
+                                alt={fil.name}
+                                sizeClassName="w-8 h-8"
+                                insideInteractiveControl
+                                onEnlarge={() =>
+                                  setEnlargedPhoto({
+                                    url: filImg,
+                                    title: fil.name,
+                                    subtitle: fil.description
+                                  })
+                                }
+                              />
+                            )}
+                            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                              <span className="text-xs leading-snug line-clamp-2 flex items-center gap-1">
+                                {(isSelected || isExtraHalfOnly) && (
+                                  <Check className="w-3 h-3 shrink-0" />
+                                )}
+                                <span>{fil.name}</span>
+                              </span>
                               <span
-                                className={`inline-flex items-center gap-0.5 text-[9px] leading-none mt-0.5 ${
-                                  isSelected || isExtraHalfOnly
-                                    ? 'text-[#F6EFEA]/90'
-                                    : 'text-[#7A2930]'
+                                className={`text-[10px] font-mono tabular-nums ${
+                                  !isAvail
+                                    ? 'text-red-600 font-semibold'
+                                    : isSelected || isExtraHalfOnly
+                                    ? 'text-white/90'
+                                    : 'text-[#4A0E17] font-bold'
                                 }`}
                               >
-                                <Star className="w-2.5 h-2.5 fill-current shrink-0" />
-                                <span>Best Pairing</span>
+                                {!isAvail ? (
+                                  'Out of stock'
+                                ) : isExtraHalfOnly || isHalfMode ? (
+                                  <>
+                                    <span className="line-through opacity-65 mr-1">
+                                      ₦{fil.price.toLocaleString()}
+                                    </span>
+                                    <span>Half · +₦{halfAmt.toLocaleString()}</span>
+                                  </>
+                                ) : (
+                                  `+₦${fil.price.toLocaleString()}`
+                                )}
                               </span>
-                            )}
+                              {isPairing && (
+                                <span
+                                  className={`inline-flex items-center gap-0.5 text-[9px] leading-none mt-0.5 ${
+                                    isSelected || isExtraHalfOnly
+                                      ? 'text-[#F6EFEA]/90'
+                                      : 'text-[#7A2930]'
+                                  }`}
+                                >
+                                  <Star className="w-2.5 h-2.5 fill-current shrink-0" />
+                                  <span>Best Pairing</span>
+                                </span>
+                              )}
+                            </div>
                           </button>
                         );
                       })}
                     </div>
-
-                    {/* Optional Extra Half Filling at Half Price (4, 5 & 6 Layer Layered/Tiered Only) */}
-                    {jointAllowsExtraHalf && (
-                      <div className="rounded-2xl border border-[#C8A49F] bg-[#FBF7F2] p-3.5 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h5 className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#4A0E17]">
-                              Optional Extra Half Filling (Half Price)
-                            </h5>
-                            <p className="text-[11px] text-[#735659]">
-                              For {jointLayers}-layer cakes, you may add 1 extra half filling of your choice at half price.
-                            </p>
-                          </div>
-                          {jointExtraHalfFilling && (
-                            <button
-                              type="button"
-                              onClick={() => setJointExtraHalfFilling('')}
-                              className="text-[11px] font-bold text-[#4A0E17] underline shrink-0"
-                            >
-                              Clear Half Filling
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          {cakeFillings.map((fil) => {
-                            const isAvail = fil.available !== false;
-                            const isPicked = jointExtraHalfFilling === fil.id;
-                            const halfAmt = getHalfFillingPrice(fil.price);
-                            return (
-                              <button
-                                key={`joint_half_${fil.id}`}
-                                type="button"
-                                disabled={!isAvail}
-                                onClick={() => isAvail && toggleJointExtraHalfFilling(fil.id)}
-                                className={`min-h-[46px] px-3 py-2 rounded-full border transition flex items-center justify-between gap-2 text-left ${
-                                  !isAvail
-                                    ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
-                                    : isPicked
-                                    ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-xs'
-                                    : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                                }`}
-                              >
-                                <span className="truncate text-[11px] flex items-center gap-1">
-                                  {isPicked && <Check className="w-3 h-3 shrink-0" />}
-                                  <span className="truncate">{fil.name}</span>
-                                </span>
-                                <span
-                                  className={`font-mono text-[10px] shrink-0 tabular-nums ${
-                                    !isAvail
-                                      ? 'text-red-600'
-                                      : isPicked
-                                      ? 'text-white/90'
-                                      : 'text-[#4A0E17] font-bold'
-                                  }`}
-                                >
-                                  {!isAvail ? 'Out' : `+₦${halfAmt.toLocaleString()}`}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
@@ -1514,13 +1583,25 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                     {
                       id: 'American Buttercream' as const,
                       name: 'American Buttercream',
-                      desc: 'Velvety standard buttercream with smooth piping stability',
+                      desc:
+                        customCakeAvailability.frostingDescriptions?.['American Buttercream'] ||
+                        'Velvety standard buttercream with smooth piping stability',
+                      price:
+                        customCakeAvailability.frostingPrices?.['American Buttercream'] ??
+                        cupcakesMenuCfg?.priceMatrix?.['frosting_American Buttercream'] ??
+                        0,
                       avail: isJointButtercreamAvail
                     },
                     {
                       id: 'Whipped Cream' as const,
                       name: 'Whipped Cream',
-                      desc: 'Light dairy whipped coat, airy and subtly sweet',
+                      desc:
+                        customCakeAvailability.frostingDescriptions?.['Whipped Cream'] ||
+                        'Light dairy whipped coat, airy and subtly sweet',
+                      price:
+                        customCakeAvailability.frostingPrices?.['Whipped Cream'] ??
+                        cupcakesMenuCfg?.priceMatrix?.['frosting_Whipped Cream'] ??
+                        0,
                       avail: isJointWhippedAvail
                     }
                   ].map((fr) => (
@@ -1541,9 +1622,13 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
                         <strong className={`font-serif text-sm block ${!fr.avail ? 'line-through text-gray-400' : 'text-[#2D161A]'}`}>
                           {fr.name}
                         </strong>
-                        {!fr.avail && (
+                        {!fr.avail ? (
                           <span className="rounded bg-red-100 text-red-700 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
                             Not available
+                          </span>
+                        ) : (
+                          <span className="rounded bg-[#EEE4DA] border border-[#D8C4AC] px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#4D0E13] shrink-0 tabular-nums">
+                            {fr.price > 0 ? `+₦${fr.price.toLocaleString()}` : 'Included · ₦0'}
                           </span>
                         )}
                       </div>
@@ -1847,10 +1932,10 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
           <div className="rounded-2xl bg-[#F6EFEA] border border-[#C8A49F] p-5 space-y-2 text-xs">
             <div className="flex items-center gap-2 font-bold text-[#4D0E13]">
               <Info className="w-4 h-4" />
-              <span>Joint Specification &amp; Approval Flow</span>
+              <span>Joint Specification &amp; Payment Rule</span>
             </div>
             <p className="text-[#52393B] leading-relaxed">
-              Chef Mima will combine your basket items with bespoke pricing for your custom celebration cake and issue an itemized joint specification sheet. Once agreed, your official Joint Invoice PDF &amp; payment plan open immediately.
+              Chef Mima will combine your basket items with bespoke pricing for your custom celebration cake and issue an itemized joint specification sheet. Once agreed, <strong>you must pay the complete 100% amount for your baked goods (₦{cartTotal.toLocaleString()}) alongside 60% for your custom cake</strong> (or 100% full payment for both); any remaining 40% balance applies strictly to the custom cake.
             </p>
           </div>
         )}
@@ -2102,15 +2187,15 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
               </span>
             </div>
             <div className="flex justify-between items-baseline border-t border-[#D8C4AC] pt-2 text-base font-serif font-bold text-[#2D161A]">
-              <span>{isJointOrder ? 'Baked Goods Base Total:' : 'Pre-Order Subtotal:'}</span>
+              <span>{isJointOrder ? 'Baked Goods Complete Amount (100%):' : 'Pre-Order Subtotal:'}</span>
               <span className="font-mono text-lg text-[#4D0E13] tabular-nums">
                 ₦{cartTotal.toLocaleString()}
               </span>
             </div>
             {isJointOrder && (
-              <p className="text-[11px] text-[#735659] italic">
-                Final Joint Total (Baked Goods + Custom Cake) will be issued in your unified Joint Specification for your approval before payment.
-              </p>
+              <div className="rounded-xl bg-[#F6EFEA] border border-[#C8A49F] p-3 text-[11px] text-[#4D0E13] leading-relaxed">
+                <strong>Joint Order Payment Requirement:</strong> On invoice, you must pay the complete <strong>100% baked goods amount (₦{cartTotal.toLocaleString()}) alongside 60% of the custom cake price</strong> (with the remaining 40% balance on the custom cake only), or pay 100% full for both.
+              </div>
             )}
           </div>
 
@@ -2139,6 +2224,11 @@ export const JointOrderForm: React.FC<JointOrderFormProps> = ({
           </button>
         </form>
       </div>
+
+      <CatalogPhotoLightbox
+        photo={enlargedPhoto}
+        onClose={() => setEnlargedPhoto(null)}
+      />
     </div>
   );
 };

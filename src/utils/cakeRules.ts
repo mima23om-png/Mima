@@ -85,3 +85,23 @@ export const TIERED_CAKE_RULE_ITEMS: { layersLabel: string; summary: string }[] 
     summary: 'Up to 5 cake flavours · 4 interior fillings (+ optional 1 extra half filling at half price)'
   }
 ];
+
+export const getMatchedBestPairings = (
+  selectedFlavors: string[],
+  pairingFlavors?: string[]
+): string[] => {
+  if (!pairingFlavors || pairingFlavors.length === 0 || selectedFlavors.length === 0) return [];
+  return pairingFlavors.filter((bp) => {
+    const lowerBp = bp.toLowerCase();
+    return selectedFlavors.some((selFl) => {
+      const lowerSel = selFl.toLowerCase();
+      return lowerSel === lowerBp || lowerSel.includes(lowerBp);
+    });
+  });
+};
+
+export const flavorMatchesBestPairing = (
+  selectedFlavors: string[],
+  pairingFlavors?: string[]
+): boolean => getMatchedBestPairings(selectedFlavors, pairingFlavors).length > 0;
+

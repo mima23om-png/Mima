@@ -329,6 +329,17 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderId", "ownerUid", "customerEmail", "updatedAt"]
+    },
+    "CatalogMedia": {
+      "title": "CatalogMedia",
+      "description": "Individual product, cake flavour, filling, and Bento combo photograph stored independently from product names, descriptions, and prices.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 450000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "dataUrl", "updatedAt"]
     }
   },
   "firestore": {
@@ -371,6 +382,10 @@
     "/orderContacts/{orderId}": {
       "schema": "OrderContact",
       "description": "Isolated client email contact for guest orders, strictly owner-read-only."
+    },
+    "/catalogMedia/{mediaId}": {
+      "schema": "CatalogMedia",
+      "description": "Publicly readable non-PII catalog photographs keyed by product option, flavour, filling, or combo slug; writable strictly by owner."
     }
   }
 }

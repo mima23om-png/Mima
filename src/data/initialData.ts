@@ -188,7 +188,11 @@ export const DEFAULT_STUDIO_TAGLINES: StudioTaglines = {
     Coconut: 'Toasted coconut flakes & creamy coconut milk velvet crumb',
     Orange: 'Bright sun-ripened orange zest & citrus juice infused sponge',
     Lemon: 'Freshly zested Amalfi lemon sponge with delicate citrus lift',
-    Carrot: 'Warmly spiced cinnamon carrot sponge studded with caramelized sweetness'
+    Carrot: 'Warmly spiced cinnamon carrot sponge studded with caramelized sweetness',
+    'Marble (Vanilla & Chocolate)': 'Two-way hand-marbled Bourbon vanilla bean & dark Dutch cocoa swirl',
+    'Marble (Vanilla & Red Velvet)': 'Two-way hand-marbled Bourbon vanilla & crimson buttermilk velvet swirl',
+    'Marble (Red Velvet & Chocolate)': 'Two-way hand-marbled crimson velvet & rich dark cocoa swirl',
+    'Marble (Red Velvet, Vanilla & Chocolate)': 'Three-way signature triple-swirl blending Red Velvet, Vanilla & Dark Chocolate'
   }
 };
 
@@ -312,6 +316,16 @@ export const CAKE_FILLINGS: CakeFilling[] = [
   { id: 'fill_choco_creamux', name: 'Chocolate Creamux', price: 1800, description: 'Dense, glossy, ultra-velvety chocolate crémeux.', bestPairingFlavors: ['Chocolate', 'Cookies & Cream'] }
 ];
 
+export const MARBLE_TWO_WAY_FLAVORS = [
+  'Marble (Vanilla & Chocolate)',
+  'Marble (Vanilla & Red Velvet)',
+  'Marble (Red Velvet & Chocolate)'
+];
+
+export const MARBLE_THREE_WAY_FLAVOR = 'Marble (Red Velvet, Vanilla & Chocolate)';
+
+export const MARBLE_FLAVORS = [...MARBLE_TWO_WAY_FLAVORS, MARBLE_THREE_WAY_FLAVOR];
+
 export const CAKE_FLAVORS = [
   'Vanilla',
   'Red Velvet',
@@ -321,7 +335,8 @@ export const CAKE_FLAVORS = [
   'Coconut',
   'Orange',
   'Lemon',
-  'Carrot'
+  'Carrot',
+  ...MARBLE_FLAVORS
 ];
 
 export const CUSTOM_CAKE_CATEGORY_OPTIONS: { id: CustomCakeCategoryId; label: string }[] = [
@@ -355,7 +370,20 @@ export const DEFAULT_CUSTOM_CAKE_AVAILABILITY: CustomCakeAvailabilitySettings = 
     oval: true,
     custom: true
   },
-  flavors: Object.fromEntries(CAKE_FLAVORS.map((flv) => [flv, true]))
+  flavors: Object.fromEntries(CAKE_FLAVORS.map((flv) => [flv, true])),
+  flavorPrices: Object.fromEntries(CAKE_FLAVORS.map((flv) => [flv, 0])),
+  frostingAvailability: {
+    'American Buttercream': true,
+    'Whipped Cream': true
+  },
+  frostingPrices: {
+    'American Buttercream': 0,
+    'Whipped Cream': 0
+  },
+  frostingDescriptions: {
+    'American Buttercream': 'Velvety standard buttercream with rich, smooth piping stability',
+    'Whipped Cream': 'Light dairy whipped coat, airy and subtly sweet'
+  }
 };
 
 export const FROSTING_OPTIONS = [
@@ -396,7 +424,7 @@ export const CAKE_LOAF_FLAVORS = [
   'Oreo',
   'Cookies & Cream',
   'Carrot',
-  'Marble',
+  ...MARBLE_FLAVORS,
   'Buttermilk'
 ];
 
@@ -413,8 +441,11 @@ export const getDefaultCakeLoafPrice = (size: number, flavor: string): number =>
     Lemon: 500,
     Orange: 500,
     Coconut: 1000,
-    Marble: 1300,
     Chocolate: 1500,
+    'Marble (Vanilla & Chocolate)': 1500,
+    'Marble (Vanilla & Red Velvet)': 2000,
+    'Marble (Red Velvet & Chocolate)': 2200,
+    'Marble (Red Velvet, Vanilla & Chocolate)': 3000,
     'Red Velvet': 2000,
     Oreo: 2000,
     'Cookies & Cream': 2000,
@@ -568,7 +599,18 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       'Big Size': true
     },
     packOptions: [6, 12],
-    flavorOptions: ['Vanilla', 'Red Velvet', 'Chocolate', 'Cookies & Cream', 'Oreo', 'Coconut', 'Orange', 'Lemon', 'Carrot'],
+    flavorOptions: [
+      'Vanilla',
+      'Red Velvet',
+      'Chocolate',
+      'Cookies & Cream',
+      'Oreo',
+      'Coconut',
+      'Orange',
+      'Lemon',
+      'Carrot',
+      ...MARBLE_FLAVORS
+    ],
     flavorDescriptions: {
       Vanilla: 'Featherlight vanilla bean sponge',
       'Red Velvet': 'Velvety crimson cocoa crumb',
@@ -578,9 +620,26 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       Coconut: 'Toasted coconut milk sponge',
       Orange: 'Sun-kissed fresh orange zest',
       Lemon: 'Bright zesty citrus sponge',
-      Carrot: 'Warmly spiced tender carrot crumb'
+      Carrot: 'Warmly spiced tender carrot crumb',
+      'Marble (Vanilla & Chocolate)': 'Two-way swirled vanilla & dark cocoa batter',
+      'Marble (Vanilla & Red Velvet)': 'Two-way swirled vanilla & crimson red velvet batter',
+      'Marble (Red Velvet & Chocolate)': 'Two-way swirled red velvet & rich chocolate batter',
+      'Marble (Red Velvet, Vanilla & Chocolate)': 'Three-way triple-swirl red velvet, vanilla & chocolate sponge'
     },
     optionAvailability: {
+      Vanilla: true,
+      'Red Velvet': true,
+      Chocolate: true,
+      'Cookies & Cream': true,
+      Oreo: true,
+      Coconut: true,
+      Orange: true,
+      Lemon: true,
+      Carrot: true,
+      'Marble (Vanilla & Chocolate)': true,
+      'Marble (Vanilla & Red Velvet)': true,
+      'Marble (Red Velvet & Chocolate)': true,
+      'Marble (Red Velvet, Vanilla & Chocolate)': true,
       'frosting_American Buttercream': true,
       'frosting_Whipped Cream': true
     },
@@ -591,15 +650,8 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       'Big Size · 6': 7500,
       'Big Size · 12': 14000,
       'third_flavor_fee': 2000,
-      'flavor_Vanilla': 0,
-      'flavor_Chocolate': 500,
-      'flavor_Red Velvet': 500,
-      'flavor_Cookies & Cream': 800,
-      'flavor_Oreo': 800,
-      'flavor_Coconut': 400,
-      'flavor_Orange': 300,
-      'flavor_Lemon': 300,
-      'flavor_Carrot': 800
+      'frosting_American Buttercream': 0,
+      'frosting_Whipped Cream': 0
     },
     imageUrl: cupcakeInspoImg
   },
@@ -792,7 +844,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
     name: 'Plain Cakes',
     category: 'Plain Cakes',
     tagline: "Decorator's Unfrosted Canvas",
-    description: 'Select one flavor, shape, and size (5"–14") per plain cake, plus optional filling. Add up to 6 different or identical cakes per batch. No frosting.',
+    description: 'Select one flavor, shape, and size (5"–14") per plain cake, plus up to 1 optional filling per cake flavor. Add up to 6 different or identical cakes per batch. No frosting.',
     available: true,
     availability: true,
     stockOnHand: null,
@@ -809,7 +861,18 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       '12': true,
       '14': true
     },
-    flavorOptions: ['Vanilla', 'Red Velvet', 'Chocolate', 'Cookies & Cream', 'Oreo', 'Coconut', 'Orange', 'Lemon', 'Carrot'],
+    flavorOptions: [
+      'Vanilla',
+      'Red Velvet',
+      'Chocolate',
+      'Cookies & Cream',
+      'Oreo',
+      'Coconut',
+      'Orange',
+      'Lemon',
+      'Carrot',
+      ...MARBLE_FLAVORS
+    ],
     flavorDescriptions: {
       Vanilla: 'Featherlight Bourbon vanilla bean sponge',
       'Red Velvet': 'Tender cocoa-kissed crimson buttermilk sponge',
@@ -819,7 +882,26 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       Coconut: 'Toasted coconut flakes & creamy coconut infusion',
       Orange: 'Bright sun-ripened orange zest & citrus sponge',
       Lemon: 'Freshly zested Amalfi lemon sponge',
-      Carrot: 'Warmly spiced tender cinnamon carrot sponge'
+      Carrot: 'Warmly spiced tender cinnamon carrot sponge',
+      'Marble (Vanilla & Chocolate)': 'Two-way hand-marbled vanilla & rich chocolate sponge',
+      'Marble (Vanilla & Red Velvet)': 'Two-way hand-marbled vanilla & crimson red velvet sponge',
+      'Marble (Red Velvet & Chocolate)': 'Two-way hand-marbled red velvet & dark cocoa sponge',
+      'Marble (Red Velvet, Vanilla & Chocolate)': 'Three-way marbled red velvet, vanilla & chocolate sponge'
+    },
+    optionAvailability: {
+      Vanilla: true,
+      'Red Velvet': true,
+      Chocolate: true,
+      'Cookies & Cream': true,
+      Oreo: true,
+      Coconut: true,
+      Orange: true,
+      Lemon: true,
+      Carrot: true,
+      'Marble (Vanilla & Chocolate)': true,
+      'Marble (Vanilla & Red Velvet)': true,
+      'Marble (Red Velvet & Chocolate)': true,
+      'Marble (Red Velvet, Vanilla & Chocolate)': true
     },
     priceMatrix: {
       'Circle · 5 · Vanilla': 6500,
@@ -830,12 +912,20 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       'Circle · 8 · Carrot': 15000,
       'Circle · 8 · Chocolate': 14000,
       'Circle · 8 · Red Velvet': 14500,
+      'Circle · 8 · Marble (Vanilla & Chocolate)': 14500,
+      'Circle · 8 · Marble (Vanilla & Red Velvet)': 15000,
+      'Circle · 8 · Marble (Red Velvet & Chocolate)': 15500,
+      'Circle · 8 · Marble (Red Velvet, Vanilla & Chocolate)': 16500,
       'Circle · 9 · Vanilla': 13500,
       'Circle · 9 · Red Velvet': 16000,
       'Circle · 9 · Chocolate': 15500,
       'Circle · 9 · Cookies & Cream': 16000,
       'Circle · 9 · Oreo': 16000,
       'Circle · 9 · Coconut': 15000,
+      'Circle · 9 · Marble (Vanilla & Chocolate)': 16000,
+      'Circle · 9 · Marble (Vanilla & Red Velvet)': 16500,
+      'Circle · 9 · Marble (Red Velvet & Chocolate)': 17000,
+      'Circle · 9 · Marble (Red Velvet, Vanilla & Chocolate)': 18000,
       'Circle · 10 · Vanilla': 16500,
       'Circle · 10 · Red Velvet': 19000,
       'Circle · 12 · Vanilla': 22500,
@@ -874,7 +964,10 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       Oreo: 'Creamy vanilla batter folded with crushed Oreo biscuits',
       'Cookies & Cream': 'Buttery sponge marbled with dark cookie crumbs',
       Carrot: 'Spiced tender cinnamon carrot loaf',
-      Marble: 'Hand-swirled vanilla and dark chocolate tea loaf',
+      'Marble (Vanilla & Chocolate)': 'Two-way hand-swirled vanilla bean and dark chocolate tea loaf',
+      'Marble (Vanilla & Red Velvet)': 'Two-way hand-swirled vanilla and crimson red velvet loaf',
+      'Marble (Red Velvet & Chocolate)': 'Two-way hand-swirled red velvet and rich cocoa fudge loaf',
+      'Marble (Red Velvet, Vanilla & Chocolate)': 'Three-way signature triple-swirl red velvet, vanilla & chocolate loaf',
       Buttermilk: 'Classic southern-style golden buttermilk loaf'
     },
     optionAvailability: {
@@ -887,7 +980,10 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
       Oreo: true,
       'Cookies & Cream': true,
       Carrot: true,
-      Marble: true,
+      'Marble (Vanilla & Chocolate)': true,
+      'Marble (Vanilla & Red Velvet)': true,
+      'Marble (Red Velvet & Chocolate)': true,
+      'Marble (Red Velvet, Vanilla & Chocolate)': true,
       Buttermilk: true
     },
     basePrice: 6500,
@@ -925,7 +1021,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'faq_payments',
     category: 'Payments & Installments',
     question: 'How do I pay, and can I split payment for a custom cake?',
-    answer: 'Yes! Once your specification is agreed upon, you can choose 100% Full Payment or a Flexible Milestone Plan (60% down payment deposit upon invoice, and the remaining 40% balance before your delivery date). Payments are made via instant bank transfer and you upload your receipt on the order tracker.'
+    answer: 'Yes! Once your specification is agreed upon, you can choose 100% Full Payment or a Flexible Milestone Plan (60% down payment deposit upon invoice, and the remaining 40% balance before your delivery date). For Joint Orders (baked goods + custom cake together), you must pay the complete 100% amount for all baked goods alongside 60% for the custom cake (or 100% full for both), with the 40% balance applying only to the custom cake. Payments are made via instant bank transfer and you upload your receipt on the order tracker.'
   },
   {
     id: 'faq_delivery',

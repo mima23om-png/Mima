@@ -38,6 +38,8 @@ import {
   INITIAL_REVIEWS,
   CAKE_FILLINGS,
   CAKE_FLAVORS,
+  MARBLE_FLAVORS,
+  MARBLE_THREE_WAY_FLAVOR,
   CUSTOM_CAKE_CATEGORY_OPTIONS,
   CUSTOM_CAKE_SHAPE_OPTIONS,
   DEFAULT_CUSTOM_CAKE_AVAILABILITY,
@@ -323,7 +325,39 @@ const normalizeCustomCakeAvailability = (
       }
     });
   }
-  return { categories, shapes, flavors };
+
+  const flavorPrices: Record<string, number> = Object.fromEntries(
+    CAKE_FLAVORS.map((flv) => [flv, 0])
+  );
+
+  const frostingAvailability: Record<string, boolean> = {
+    ...(DEFAULT_CUSTOM_CAKE_AVAILABILITY.frostingAvailability || {}),
+    ...(raw?.frostingAvailability || {})
+  };
+  const frostingPrices: Record<string, number> = {
+    ...(DEFAULT_CUSTOM_CAKE_AVAILABILITY.frostingPrices || {})
+  };
+  if (raw?.frostingPrices) {
+    Object.entries(raw.frostingPrices).forEach(([k, v]) => {
+      if (k && typeof v === 'number' && !isNaN(v)) {
+        frostingPrices[k] = Math.max(0, v);
+      }
+    });
+  }
+  const frostingDescriptions: Record<string, string> = {
+    ...(DEFAULT_CUSTOM_CAKE_AVAILABILITY.frostingDescriptions || {}),
+    ...(raw?.frostingDescriptions || {})
+  };
+
+  return {
+    categories,
+    shapes,
+    flavors,
+    flavorPrices,
+    frostingAvailability,
+    frostingPrices,
+    frostingDescriptions
+  };
 };
 
 const normalizeMenuItemsList = (rawList: MenuItem[]): MenuItem[] => {
@@ -343,10 +377,47 @@ const normalizeMenuItemsList = (rawList: MenuItem[]): MenuItem[] => {
     Object.entries(rawFlavorDescs).forEach(([k, v]) => {
       cleanedFlavorDescs[k] = stripWalnutText(v);
     });
+
+    let resolvedFlavorOptions = Array.isArray(item.flavorOptions)
+      ? item.flavorOptions
+      : init?.flavorOptions;
+
+    if (
+      (item.id === 'item_cupcakes' || item.id === 'item_plain_cakes' || item.id === 'item_cake_loaf') &&
+      Array.isArray(resolvedFlavorOptions) &&
+      !resolvedFlavorOptions.includes(MARBLE_THREE_WAY_FLAVOR)
+    ) {
+      const cleaned =
+        item.id === 'item_cake_loaf'
+          ? resolvedFlavorOptions.filter((f) => f !== 'Marble')
+          : resolvedFlavorOptions;
+      const missingMarble = MARBLE_FLAVORS.filter((mf) => !cleaned.includes(mf));
+      resolvedFlavorOptions = [...cleaned, ...missingMarble];
+    }
+
+    const mergedPriceMatrix: Record<string, number> = {
+      ...(init?.priceMatrix || {}),
+      ...(item.priceMatrix || {})
+    };
+    if (item.id === 'item_cupcakes') {
+      Object.keys(mergedPriceMatrix).forEach((k) => {
+        if (k.startsWith('flavor_')) {
+          mergedPriceMatrix[k] = 0;
+        }
+      });
+    }
+
+    const oldPlainDesc =
+      'Select one flavor, shape, and size (5"–14") per plain cake, plus optional filling. Add up to 6 different or identical cakes per batch. No frosting.';
+
     return {
       ...init,
       ...item,
       tagline: item.tagline ?? init?.tagline,
+      description:
+        item.id === 'item_plain_cakes' && item.description === oldPlainDesc && init?.description
+          ? init.description
+          : item.description ?? init?.description ?? '',
       available: isAvail,
       availability: isAvail,
       sizeOptions:
@@ -354,9 +425,7 @@ const normalizeMenuItemsList = (rawList: MenuItem[]): MenuItem[] => {
           ? init.sizeOptions
           : item.sizeOptions || init?.sizeOptions,
       inchesOptions: item.inchesOptions || init?.inchesOptions,
-      flavorOptions: Array.isArray(item.flavorOptions)
-        ? item.flavorOptions
-        : init?.flavorOptions,
+      flavorOptions: resolvedFlavorOptions,
       flavorDescriptions: cleanedFlavorDescs,
       optionDescriptions: {
         ...(init?.optionDescriptions || {}),
@@ -370,7 +439,7 @@ const normalizeMenuItemsList = (rawList: MenuItem[]): MenuItem[] => {
         ...(init?.optionAvailability || {}),
         ...(item.optionAvailability || {})
       },
-      priceMatrix: { ...(init?.priceMatrix || {}), ...(item.priceMatrix || {}) }
+      priceMatrix: mergedPriceMatrix
     };
   });
 
@@ -400,16 +469,21 @@ export const getPlainCakePrice = (inches: number, flavor: string, shape: string 
 
   if (shape === 'Square') base += 1500;
 
-  // Flavor surcharges - chocolate and vanilla CANNOT be the same price!
+  // Flavor surcharges - chocolate, vanilla, and 2-way/3-way marble combos have distinct tiered pricing
   const flavorSurcharges: Record<string, number> = {
     'Vanilla': 0,
+    'Orange': 1000,
+    'Lemon': 1000,
+    'Coconut': 1500,
     'Chocolate': 2000,
     'Red Velvet': 2500,
     'Cookies & Cream': 2500,
     'Oreo': 2500,
-    'Coconut': 1500,
-    'Lemon': 1000,
-    'Carrot': 3000
+    'Carrot': 3000,
+    'Marble (Vanilla & Chocolate)': 2500,
+    'Marble (Vanilla & Red Velvet)': 3000,
+    'Marble (Red Velvet & Chocolate)': 3500,
+    'Marble (Red Velvet, Vanilla & Chocolate)': 4500
   };
 
   return base + (flavorSurcharges[flavor] || 0);
@@ -557,6 +631,9 @@ interface BakeryContextType {
   deleteCakeFilling: (id: string) => void;
   toggleAcrylicBoxStock: (sizeLabel: string) => void;
   updateAcrylicBoxPrice: (sizeLabel: string, price: number) => void;
+  catalogMedia: Record<string, string>;
+  setCatalogMediaPhoto: (mediaKey: string, dataUrl: string) => Promise<void>;
+  removeCatalogMediaPhoto: (mediaKey: string) => Promise<void>;
   saveDraft: (config: CustomCakeConfig) => void;
   removeDraft: (index: number) => void;
   bulkInquiries: BulkInquiry[];
@@ -586,6 +663,11 @@ interface BakeryContextType {
   toggleCustomCategoryAvailability: (categoryId: CustomCakeCategoryId) => void;
   toggleCustomShapeAvailability: (shapeId: CustomCakeShapeOptionId) => void;
   toggleCustomFlavorAvailability: (flavor: string) => void;
+  updateCustomFlavorPrice: (flavor: string, price: number) => void;
+  updateFrostingOption: (
+    frostingName: string,
+    patch: { available?: boolean; price?: number; description?: string }
+  ) => void;
   blockedSlots: BlockedSlotRule[];
   upsertBlockedSlot: (rule: BlockedSlotRule) => void;
   upsertBlockedSlotsBatch: (rules: BlockedSlotRule[]) => void;
@@ -761,6 +843,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     }
     return { ...DEFAULT_ACRYLIC_BOX_PRICES };
+  });
+
+  // Catalog product, flavour, filling, and Bento combo photographs (stored separately in catalogMedia/{key})
+  const [catalogMedia, setCatalogMedia] = useState<Record<string, string>>(() => {
+    const saved = localStorage.getItem('mima_catalog_media');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
   });
 
   // Orders state (starts empty; executes one-time pre-publish demo customer wipe)
@@ -1339,6 +1435,30 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     loadPublicState();
 
+    const unsubCatalogMedia = onSnapshot(
+      collection(db, 'catalogMedia'),
+      (snap) => {
+        if (cancelled) return;
+        const remoteMap: Record<string, string> = {};
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as { key?: string; dataUrl?: string };
+          const id = data?.key || docSnap.id;
+          if (id && typeof data?.dataUrl === 'string' && data.dataUrl.length >= 10) {
+            remoteMap[id] = data.dataUrl;
+          }
+        });
+        setCatalogMedia(remoteMap);
+        try {
+          localStorage.setItem('mima_catalog_media', JSON.stringify(remoteMap));
+        } catch {
+          // Ignore storage quota errors cleanly
+        }
+      },
+      () => {
+        // Storefront continues seamlessly with locally cached photos if offline
+      }
+    );
+
     const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       if (cancelled || isOwnerAuthInProgressRef.current) return;
       if (!firebaseUser) {
@@ -1406,6 +1526,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return () => {
       cancelled = true;
+      unsubCatalogMedia();
       unsubAuth();
     };
   }, []);
@@ -2196,6 +2317,66 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ]);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'publicState/catalog');
+    }
+  };
+
+  const setCatalogMediaPhoto = async (mediaKey: string, dataUrl: string) => {
+    const cleanKey = (mediaKey || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    if (!cleanKey || typeof dataUrl !== 'string' || dataUrl.length < 10 || dataUrl.length > 445000) {
+      notify('Image file is too large even after compression. Please pick a smaller image.', 'warning');
+      return;
+    }
+
+    setCatalogMedia((prev) => {
+      const next = { ...prev, [cleanKey]: dataUrl };
+      try {
+        localStorage.setItem('mima_catalog_media', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors cleanly
+      }
+      return next;
+    });
+
+    if (auth.currentUser && isChefAuthenticated && authSessionRole === 'owner') {
+      try {
+        await setDoc(doc(db, 'catalogMedia', cleanKey), {
+          key: cleanKey,
+          dataUrl,
+          updatedAt: serverTimestamp()
+        });
+        notify('Photograph saved and synced to storefront.', 'success');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `catalogMedia/${cleanKey}`);
+      }
+    } else {
+      notify('Photograph saved locally.', 'success');
+    }
+  };
+
+  const removeCatalogMediaPhoto = async (mediaKey: string) => {
+    const cleanKey = (mediaKey || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    if (!cleanKey) return;
+
+    setCatalogMedia((prev) => {
+      const next = { ...prev };
+      delete next[cleanKey];
+      try {
+        localStorage.setItem('mima_catalog_media', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+
+    if (auth.currentUser && isChefAuthenticated && authSessionRole === 'owner') {
+      try {
+        await deleteDoc(doc(db, 'catalogMedia', cleanKey));
+        notify('Photograph removed.', 'info');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `catalogMedia/${cleanKey}`);
+      }
+    } else {
+      notify('Photograph removed.', 'info');
     }
   };
 
@@ -5783,6 +5964,63 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updateCustomCakeAvailability(next);
   };
 
+  const updateCustomFlavorPrice = (flavor: string, price: number) => {
+    const clean = Math.max(0, isNaN(price) ? 0 : price);
+    const next: CustomCakeAvailabilitySettings = {
+      ...customCakeAvailability,
+      flavorPrices: {
+        ...(customCakeAvailability.flavorPrices || {}),
+        [flavor]: clean
+      }
+    };
+    updateCustomCakeAvailability(next);
+  };
+
+  const updateFrostingOption = (
+    frostingName: string,
+    patch: { available?: boolean; price?: number; description?: string }
+  ) => {
+    const nextAvail = normalizeCustomCakeAvailability({
+      ...customCakeAvailability,
+      frostingAvailability: {
+        ...(customCakeAvailability.frostingAvailability || {}),
+        ...(patch.available !== undefined ? { [frostingName]: patch.available } : {})
+      },
+      frostingPrices: {
+        ...(customCakeAvailability.frostingPrices || {}),
+        ...(patch.price !== undefined
+          ? { [frostingName]: Math.max(0, isNaN(patch.price) ? 0 : patch.price) }
+          : {})
+      },
+      frostingDescriptions: {
+        ...(customCakeAvailability.frostingDescriptions || {}),
+        ...(patch.description !== undefined ? { [frostingName]: patch.description } : {})
+      }
+    });
+    const nextMenu = menuItems.map((m) => {
+      if (m.id !== 'item_cupcakes') return m;
+      const fKey = `frosting_${frostingName}`;
+      return {
+        ...m,
+        optionAvailability: {
+          ...(m.optionAvailability || {}),
+          ...(patch.available !== undefined
+            ? { [fKey]: patch.available, [frostingName]: patch.available }
+            : {})
+        },
+        priceMatrix: {
+          ...(m.priceMatrix || {}),
+          ...(patch.price !== undefined
+            ? { [fKey]: Math.max(0, isNaN(patch.price) ? 0 : patch.price) }
+            : {})
+        }
+      };
+    });
+    setCustomCakeAvailability(nextAvail);
+    setMenuItems(nextMenu);
+    void syncCatalogToFirestore({ customCakeAvailability: nextAvail, menuItems: nextMenu });
+  };
+
   const submitBulkInquiry = (inquiry: Omit<BulkInquiry, 'id' | 'createdAt'>): BulkInquiry | null => {
     const guard = canAcceptOrder(isBakeryOpen, 'bulk');
     if (!guard.allowed) {
@@ -5961,6 +6199,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteCakeFilling,
         toggleAcrylicBoxStock,
         updateAcrylicBoxPrice,
+        catalogMedia,
+        setCatalogMediaPhoto,
+        removeCatalogMediaPhoto,
         saveDraft,
         removeDraft,
         bulkInquiries,
@@ -5990,6 +6231,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         toggleCustomCategoryAvailability,
         toggleCustomShapeAvailability,
         toggleCustomFlavorAvailability,
+        updateCustomFlavorPrice,
+        updateFrostingOption,
         blockedSlots,
         upsertBlockedSlot,
         upsertBlockedSlotsBatch,

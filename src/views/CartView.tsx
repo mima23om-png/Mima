@@ -106,7 +106,7 @@ export const CartView: React.FC<CartViewProps> = ({ setCurrentTab }) => {
             </strong>
             .{' '}
             {isJoint
-              ? 'Chef Mima is reviewing your baked treats together with your bespoke cake specs to issue your unified joint specification & invoice.'
+              ? 'Chef Mima is reviewing your baked treats together with your bespoke cake specs to issue your unified joint specification & invoice. On invoice, you must pay the complete 100% amount for your baked goods alongside 60% for your custom cake (or 100% full for both).'
               : 'Chef Mima is reviewing your transfer proof now. Track your production stages, paid invoice, and pickup/dispatch details directly in your private thread.'}
           </p>
         </div>

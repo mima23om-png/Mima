@@ -433,5 +433,9 @@ export interface CustomCakeAvailabilitySettings {
   categories: Record<CustomCakeCategoryId, boolean>;
   shapes: Record<CustomCakeShapeOptionId, boolean>;
   flavors: Record<string, boolean>;
+  flavorPrices?: Record<string, number>;
+  frostingAvailability?: Record<string, boolean>;
+  frostingPrices?: Record<string, number>;
+  frostingDescriptions?: Record<string, string>;
 }
 

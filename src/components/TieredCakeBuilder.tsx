@@ -3,10 +3,19 @@ import { CakeFilling, CakeShape, CakeTierConfig, CakeTierRole, CustomCakeShapeOp
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Sparkles, Star } from 'lucide-react';
 import {
   TIERED_CAKE_RULE_ITEMS,
+  flavorMatchesBestPairing,
   getHalfFillingPrice,
   getLayeredOrTieredFillingLimit,
   getLayeredOrTieredFlavourLimit
 } from '../utils/cakeRules';
+import { SpongeLayerIllustration, TieredCakeSilhouette } from './CakeStructureIllustrations';
+import {
+  CatalogPhotoLightbox,
+  CatalogPhotoThumb,
+  EnlargedCatalogPhoto
+} from './CatalogPhotoThumb';
+import { getCustomFlavorMediaKey, getFillingMediaKey } from '../utils/catalogMedia';
+import { CakeFlavorOptionCard } from './CakeFlavorOptionCard';
 
 export const TIERED_SHAPES: { id: CakeShape; label: string }[] = [
   { id: 'circle', label: 'Circle' },
@@ -162,19 +171,14 @@ interface TieredCakeBuilderProps {
   onChangeCustomShapeName: (name: string) => void;
   rectWidth: number;
   rectLength: number;
-  rectWidthInput: string;
-  rectLengthInput: string;
-  rectDimensionNote: string | null;
-  onRectWidthTyping: (raw: string) => void;
-  onRectLengthTyping: (raw: string) => void;
-  onApplyRectWidth: (val: number) => void;
-  onApplyRectLength: (val: number) => void;
   isBakerFreestyle: boolean;
   onToggleFreestyle: () => void;
   availableFlavors: string[];
+  flavorTaglines?: Record<string, string>;
   shapeAvailability?: Record<CustomCakeShapeOptionId, boolean>;
   flavorAvailability?: Record<string, boolean>;
   cakeFillings: CakeFilling[];
+  catalogMedia?: Record<string, string>;
   notify: (msg: string, type?: 'info' | 'success' | 'warning') => void;
 }
 
@@ -191,21 +195,17 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
   onChangeCustomShapeName,
   rectWidth,
   rectLength,
-  rectWidthInput,
-  rectLengthInput,
-  rectDimensionNote,
-  onRectWidthTyping,
-  onRectLengthTyping,
-  onApplyRectWidth,
-  onApplyRectLength,
   isBakerFreestyle,
   onToggleFreestyle,
   availableFlavors,
+  flavorTaglines,
   shapeAvailability,
   flavorAvailability,
   cakeFillings,
+  catalogMedia = {},
   notify
 }) => {
+  const [enlargedPhoto, setEnlargedPhoto] = useState<EnlargedCatalogPhoto | null>(null);
   const [summaryOpen, setSummaryOpen] = useState<boolean>(true);
   const summaryRef = useRef<HTMLDivElement | null>(null);
   const step2Ref = useRef<HTMLDivElement | null>(null);
@@ -273,7 +273,7 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
       return;
     }
 
-    if (isExtraHalfSelected && !isStandardSelected && tier.fillings.length >= maxFillings) {
+    if (isExtraHalfSelected) {
       updateTierAt(tierIdx, (t) => ({
         ...t,
         extraHalfFilling: undefined
@@ -297,7 +297,7 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
       return;
     }
 
-    if (allowsExtraHalf && !tier.extraHalfFilling) {
+    if (allowsExtraHalf) {
       const filObj = cakeFillings.find((f) => f.id === fillingId);
       const halfPrice = getHalfFillingPrice(filObj?.price || 0);
       updateTierAt(tierIdx, (t) => ({
@@ -305,7 +305,7 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
         extraHalfFilling: fillingId
       }));
       notify(
-        `Added ${filObj?.name || 'filling'} as your optional extra half filling at half price (+₦${halfPrice.toLocaleString()}).`,
+        `Selected ${filObj?.name || 'filling'} as half filling at 50% off (+₦${halfPrice.toLocaleString()}).`,
         'success'
       );
       return;
@@ -314,23 +314,9 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
     notify(
       `${getTierRoleLabel(tierIdx, tiers.length)} (${tier.layers} layers) allows up to ${maxFillings} ${
         maxFillings === 1 ? 'filling' : 'fillings'
-      }${allowsExtraHalf ? ' plus 1 optional extra half filling at half price' : ''}.`,
+      }.`,
       'warning'
     );
-  };
-
-  const handleToggleTierExtraHalfFilling = (tierIdx: number, fillingId: string) => {
-    const tier = tiers[tierIdx];
-    if (!tier || tier.layers < 4) return;
-    const filObjCheck = cakeFillings.find((f) => f.id === fillingId);
-    if (tier.extraHalfFilling !== fillingId && filObjCheck && filObjCheck.available === false) {
-      notify(`${filObjCheck.name} filling is currently out of stock.`, 'warning');
-      return;
-    }
-    updateTierAt(tierIdx, (t) => ({
-      ...t,
-      extraHalfFilling: t.extraHalfFilling === fillingId ? undefined : fillingId
-    }));
   };
 
   const handleClearTierFillings = (tierIdx: number) => {
@@ -419,13 +405,18 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                   key={t}
                   type="button"
                   onClick={() => onChangeTiersCount(t)}
-                  className={`min-h-[44px] w-full px-2 py-2.5 rounded-2xl text-xs font-bold border transition text-center whitespace-nowrap ${
+                  className={`min-h-[82px] w-full px-2 py-2.5 rounded-2xl text-xs font-bold border transition flex flex-col items-center justify-center gap-1.5 text-center whitespace-nowrap ${
                     active
                       ? 'bg-[#4A0E17] text-white border-[#4A0E17] shadow-sm'
                       : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#EEE4DA]'
                   }`}
                 >
-                  {t} Tiers
+                  <TieredCakeSilhouette
+                    tiers={t}
+                    selected={active}
+                    className="w-14 h-12 mx-auto shrink-0"
+                  />
+                  <span>{t} Tiers</span>
                 </button>
               );
             })}
@@ -471,104 +462,6 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
             })}
           </div>
         </div>
-
-        {/* Rectangle: Global Width & Length Inputs */}
-        {normalizedGlobalShape === 'rectangle' && (
-          <div className="p-4 rounded-2xl bg-[#F6EFEA] border border-[#C8A49F] space-y-3 text-xs animate-fadeIn">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="font-serif text-sm text-[#4A0E17]">
-                Rectangle Base Dimensions (Width × Length)
-              </strong>
-              <span className="font-mono font-bold text-[#4A0E17] bg-white px-2.5 py-1 rounded-full border border-[#C8A49F] tabular-nums">
-                {rectWidth} × {rectLength}"
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="font-semibold text-[#4A0E17] block mb-1">
-                  Width (Inches · 6–10&quot;):
-                </label>
-                <div className="flex gap-1.5">
-                  <select
-                    value={[6, 7, 8, 9, 10].includes(rectWidth) ? rectWidth : 'custom'}
-                    onChange={(e) => {
-                      if (e.target.value !== 'custom') {
-                        onApplyRectWidth(parseInt(e.target.value, 10));
-                      }
-                    }}
-                    className="w-1/2 rounded-xl border border-[#C8A49F] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
-                  >
-                    {[6, 7, 8, 9, 10].map((w) => (
-                      <option key={w} value={w}>
-                        {w}&quot;
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={rectWidthInput}
-                    onChange={(e) => onRectWidthTyping(e.target.value)}
-                    onBlur={() => onApplyRectWidth(parseInt(rectWidthInput, 10) || 6)}
-                    placeholder="6–10"
-                    aria-label="Width in inches"
-                    className="w-1/2 rounded-xl border border-[#C8A49F] bg-white p-2.5 text-xs font-mono font-bold text-[#2D161A] focus:border-[#4A0E17] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="font-semibold text-[#4A0E17] block mb-1">
-                  Length (Inches · 7–30&quot;):
-                </label>
-                <div className="flex gap-1.5">
-                  <select
-                    value={[7, 10, 12, 15, 18, 20, 24, 30].includes(rectLength) ? rectLength : 'custom'}
-                    onChange={(e) => {
-                      if (e.target.value !== 'custom') {
-                        onApplyRectLength(parseInt(e.target.value, 10));
-                      }
-                    }}
-                    className="w-1/2 rounded-xl border border-[#C8A49F] bg-white p-2.5 text-xs font-bold text-[#2D161A]"
-                  >
-                    {[7, 10, 12, 15, 18, 20, 24, 30]
-                      .filter((l) => l > rectWidth)
-                      .map((l) => (
-                        <option key={l} value={l}>
-                          {l}&quot;
-                        </option>
-                      ))}
-                    <option value="custom">Custom ({rectLength}&quot;)</option>
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={rectLengthInput}
-                    onChange={(e) => onRectLengthTyping(e.target.value)}
-                    onBlur={() =>
-                      onApplyRectLength(
-                        parseInt(rectLengthInput, 10) || Math.max(7, rectWidth + 1)
-                      )
-                    }
-                    placeholder="7–30"
-                    aria-label="Length in inches"
-                    className="w-1/2 rounded-xl border border-[#C8A49F] bg-white p-2.5 text-xs font-mono font-bold text-[#2D161A] focus:border-[#4A0E17] focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-[#735659]">
-              Length stays strictly greater than Width. You can fine-tune individual tier dimensions below in Step 2.
-            </p>
-            {rectDimensionNote && (
-              <p className="text-[11px] font-semibold text-[#4A0E17] bg-white px-3 py-1.5 rounded-lg border border-[#C8A49F]">
-                {rectDimensionNote}
-              </p>
-            )}
-          </div>
-        )}
 
         {/* Custom Shape: Text Input + Quick-Select Preset Pills */}
         {normalizedGlobalShape === 'custom' && (
@@ -766,87 +659,102 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                     </h5>
 
                     {normalizedGlobalShape === 'rectangle' ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                        <div>
-                          <label className="font-semibold text-[#4A0E17] block mb-1">
-                            Width (6–10&quot;):
-                          </label>
-                          <select
-                            value={tierRectW}
-                            onChange={(e) => {
-                              const nextW = parseInt(e.target.value, 10);
-                              updateTierAt(idx, (t) => ({
-                                ...t,
-                                rectWidth: nextW,
-                                rectLength:
-                                  (t.rectLength || tierRectL) <= nextW
-                                    ? Math.min(30, nextW + 1)
-                                    : t.rectLength || tierRectL
-                              }));
-                            }}
-                            className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-bold text-[#2D161A]"
-                          >
-                            {[6, 7, 8, 9, 10].map((w) => (
-                              <option key={w} value={w}>
-                                {w} Inches
-                              </option>
-                            ))}
-                          </select>
+                      <div className="space-y-4 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="font-semibold text-[#4A0E17] block mb-1">
+                              Width (6–10&quot;):
+                            </label>
+                            <select
+                              value={tierRectW}
+                              onChange={(e) => {
+                                const nextW = parseInt(e.target.value, 10);
+                                updateTierAt(idx, (t) => ({
+                                  ...t,
+                                  rectWidth: nextW,
+                                  rectLength:
+                                    (t.rectLength || tierRectL) <= nextW
+                                      ? Math.min(30, nextW + 1)
+                                      : t.rectLength || tierRectL
+                                }));
+                              }}
+                              className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-bold text-[#2D161A]"
+                            >
+                              {[6, 7, 8, 9, 10].map((w) => (
+                                <option key={w} value={w}>
+                                  {w} Inches
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="font-semibold text-[#4A0E17] block mb-1">
+                              Length ({Math.max(7, tierRectW + 1)}–30&quot;):
+                            </label>
+                            <select
+                              value={tierRectL}
+                              onChange={(e) => {
+                                const nextL = parseInt(e.target.value, 10);
+                                updateTierAt(idx, (t) => ({ ...t, rectLength: nextL }));
+                              }}
+                              className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-bold text-[#2D161A]"
+                            >
+                              {Array.from(
+                                { length: 30 - Math.max(7, tierRectW + 1) + 1 },
+                                (_, k) => Math.max(7, tierRectW + 1) + k
+                              ).map((l) => (
+                                <option key={l} value={l}>
+                                  {l} Inches
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div>
-                          <label className="font-semibold text-[#4A0E17] block mb-1">
-                            Length ({Math.max(7, tierRectW + 1)}–30&quot;):
+                          <label className="font-semibold text-[#4A0E17] block mb-2">
+                            Sponge Layers for {roleLabel} ({allowedLayers[0]}–{allowedLayers[allowedLayers.length - 1]} Layers):
                           </label>
-                          <select
-                            value={tierRectL}
-                            onChange={(e) => {
-                              const nextL = parseInt(e.target.value, 10);
-                              updateTierAt(idx, (t) => ({ ...t, rectLength: nextL }));
-                            }}
-                            className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-bold text-[#2D161A]"
-                          >
-                            {Array.from(
-                              { length: 30 - Math.max(7, tierRectW + 1) + 1 },
-                              (_, k) => Math.max(7, tierRectW + 1) + k
-                            ).map((l) => (
-                              <option key={l} value={l}>
-                                {l} Inches
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="font-semibold text-[#4A0E17] block mb-1">
-                            Layers Count:
-                          </label>
-                          <select
-                            value={tier.layers}
-                            onChange={(e) => {
-                              const nextLayers = parseInt(e.target.value, 10);
-                              const nextMaxFlavors = getMaxFlavorsForTierLayers(nextLayers);
-                              const nextMaxFillings = getMaxFillingsForTierLayers(nextLayers);
-                              updateTierAt(idx, (t) => ({
-                                ...t,
-                                layers: nextLayers,
-                                flavors: t.flavors.slice(0, nextMaxFlavors),
-                                fillings: t.fillings.slice(0, nextMaxFillings),
-                                extraHalfFilling: nextLayers >= 4 ? t.extraHalfFilling : undefined
-                              }));
-                            }}
-                            className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2 text-xs font-bold text-[#2D161A]"
-                          >
-                            {allowedLayers.map((l) => (
-                              <option key={l} value={l}>
-                                {l} Layers
-                              </option>
-                            ))}
-                          </select>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                            {allowedLayers.map((l) => {
+                              const activeLayer = tier.layers === l;
+                              return (
+                                <button
+                                  key={`tier_rect_${idx}_l_${l}`}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextMaxFlavors = getMaxFlavorsForTierLayers(l);
+                                    const nextMaxFillings = getMaxFillingsForTierLayers(l);
+                                    updateTierAt(idx, (t) => ({
+                                      ...t,
+                                      layers: l,
+                                      flavors: t.flavors.slice(0, nextMaxFlavors),
+                                      fillings: t.fillings.slice(0, nextMaxFillings),
+                                      extraHalfFilling: l >= 4 ? t.extraHalfFilling : undefined
+                                    }));
+                                  }}
+                                  className={`px-2.5 py-2 rounded-2xl border transition flex items-center gap-2 text-left ${
+                                    activeLayer
+                                      ? 'bg-[#4A0E17] text-white border-[#4A0E17] shadow-xs'
+                                      : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#F6EFEA]'
+                                  }`}
+                                >
+                                  <SpongeLayerIllustration
+                                    layers={l}
+                                    variant="layered"
+                                    selected={activeLayer}
+                                    className="w-10 h-8 shrink-0"
+                                  />
+                                  <span className="font-bold text-xs">{l} Layers</span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="space-y-4 text-xs">
                         <div>
                           <label className="font-semibold text-[#4A0E17] block mb-1">
                             Cake Size ({allowedInches[0]}&quot;–{allowedInches[allowedInches.length - 1]}&quot;):
@@ -857,7 +765,7 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                               const nextInches = parseInt(e.target.value, 10);
                               updateTierAt(idx, (t) => ({ ...t, inches: nextInches }));
                             }}
-                            className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2.5 text-xs font-bold text-[#2D161A]"
+                            className="w-full sm:w-64 min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2.5 text-xs font-bold text-[#2D161A]"
                           >
                             {allowedInches.map((inch) => (
                               <option key={inch} value={inch}>
@@ -868,31 +776,44 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                         </div>
 
                         <div>
-                          <label className="font-semibold text-[#4A0E17] block mb-1">
-                            Layers Count ({allowedLayers[0]}–{allowedLayers[allowedLayers.length - 1]} Layers):
+                          <label className="font-semibold text-[#4A0E17] block mb-2">
+                            Sponge Layers for {roleLabel} ({allowedLayers[0]}–{allowedLayers[allowedLayers.length - 1]} Layers):
                           </label>
-                          <select
-                            value={tier.layers}
-                            onChange={(e) => {
-                              const nextLayers = parseInt(e.target.value, 10);
-                              const nextMaxFlavors = getMaxFlavorsForTierLayers(nextLayers);
-                              const nextMaxFillings = getMaxFillingsForTierLayers(nextLayers);
-                              updateTierAt(idx, (t) => ({
-                                ...t,
-                                layers: nextLayers,
-                                flavors: t.flavors.slice(0, nextMaxFlavors),
-                                fillings: t.fillings.slice(0, nextMaxFillings),
-                                extraHalfFilling: nextLayers >= 4 ? t.extraHalfFilling : undefined
-                              }));
-                            }}
-                            className="w-full min-h-[44px] rounded-xl border border-[#D8C4AC] bg-white px-3 py-2.5 text-xs font-bold text-[#2D161A]"
-                          >
-                            {allowedLayers.map((l) => (
-                              <option key={l} value={l}>
-                                {l} Layers
-                              </option>
-                            ))}
-                          </select>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                            {allowedLayers.map((l) => {
+                              const activeLayer = tier.layers === l;
+                              return (
+                                <button
+                                  key={`tier_std_${idx}_l_${l}`}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextMaxFlavors = getMaxFlavorsForTierLayers(l);
+                                    const nextMaxFillings = getMaxFillingsForTierLayers(l);
+                                    updateTierAt(idx, (t) => ({
+                                      ...t,
+                                      layers: l,
+                                      flavors: t.flavors.slice(0, nextMaxFlavors),
+                                      fillings: t.fillings.slice(0, nextMaxFillings),
+                                      extraHalfFilling: l >= 4 ? t.extraHalfFilling : undefined
+                                    }));
+                                  }}
+                                  className={`px-2.5 py-2 rounded-2xl border transition flex items-center gap-2 text-left ${
+                                    activeLayer
+                                      ? 'bg-[#4A0E17] text-white border-[#4A0E17] shadow-xs'
+                                      : 'bg-white text-[#2D161A] border-[#D8C4AC] hover:bg-[#F6EFEA]'
+                                  }`}
+                                >
+                                  <SpongeLayerIllustration
+                                    layers={l}
+                                    variant="layered"
+                                    selected={activeLayer}
+                                    className="w-10 h-8 shrink-0"
+                                  />
+                                  <span className="font-bold text-xs">{l} Layers</span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -924,34 +845,29 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                    <div className="grid grid-cols-2 gap-2.5">
                       {availableFlavors.map((flavor) => {
                         const isFlavorAvail = flavorAvailability?.[flavor] !== false;
                         const isSelected = tier.flavors.includes(flavor);
+                        const flavorImg = catalogMedia[getCustomFlavorMediaKey(flavor)];
                         return (
-                          <button
+                          <CakeFlavorOptionCard
                             key={`tier_${tier.tierNumber}_flv_${flavor}`}
-                            type="button"
-                            disabled={!isFlavorAvail}
-                            onClick={() => isFlavorAvail && handleToggleTierFlavor(idx, flavor)}
-                            className={`min-h-[46px] px-3.5 py-2.5 rounded-full border text-center transition flex flex-col items-center justify-center ${
-                              !isFlavorAvail
-                                ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-65'
-                                : isSelected
-                                ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-sm'
-                                : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                            }`}
-                          >
-                            <span className="flex items-center justify-center gap-1.5 max-w-full">
-                              {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                              <span className="truncate">{flavor}</span>
-                            </span>
-                            {!isFlavorAvail && (
-                              <span className="text-[10px] font-mono text-red-600 font-semibold leading-none mt-0.5">
-                                Not available
-                              </span>
-                            )}
-                          </button>
+                            flavor={flavor}
+                            tagline={flavorTaglines?.[flavor]}
+                            selected={isSelected}
+                            available={isFlavorAvail}
+                            imageUrl={flavorImg}
+                            onSelect={() => isFlavorAvail && handleToggleTierFlavor(idx, flavor)}
+                            onEnlargeImage={() =>
+                              flavorImg &&
+                              setEnlargedPhoto({
+                                url: flavorImg,
+                                title: flavor,
+                                subtitle: flavorTaglines?.[flavor] || 'Tiered Cake Sponge Flavour'
+                              })
+                            }
+                          />
                         );
                       })}
                     </div>
@@ -964,7 +880,7 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                         <h5 className="text-xs font-mono font-bold uppercase tracking-wider text-[#4A0E17]">
                           3. Interior Fillings (Up to {maxFillings}{' '}
                           {maxFillings === 1 ? 'Filling' : 'Fillings'}
-                          {allowsExtraHalf ? ' + Optional Half Filling' : ''})
+                          {allowsExtraHalf ? ' + Half Filling (50% Off)' : ''})
                         </h5>
                         <p className="text-[11px] text-[#735659] mt-0.5">
                           {tier.layers === 2
@@ -972,14 +888,15 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                             : tier.layers === 3
                             ? `3-layer tier includes up to 2 interior fillings for ${roleLabel}. `
                             : tier.layers === 4
-                            ? `4-layer tier includes up to 3 interior fillings, plus an optional 1 extra half filling of your choice at half price. `
-                            : `${tier.layers}-layer tier includes up to 4 interior fillings, plus an optional 1 extra half filling of your choice at half price. `}
+                            ? `4-layer tier includes up to 3 full fillings — tap a 4th filling right here to add it as a half filling at half price. `
+                            : `${tier.layers}-layer tier includes up to 4 full fillings — tap a 5th filling right here to add it as a half filling at half price. `}
                           Best pairings for{' '}
                           {tier.flavors.length > 0 ? tier.flavors.join(' & ') : 'your tier sponge'} are subtly marked.
                         </p>
                       </div>
                       <span className="rounded-full bg-white border border-[#C8A49F] px-3 py-1 text-[11px] font-bold text-[#4A0E17] tabular-nums shrink-0">
                         {tier.fillings.length} of {maxFillings} selected
+                        {allowsExtraHalf && tier.extraHalfFilling ? ' + ½ Half' : ''}
                       </span>
                     </div>
 
@@ -1011,10 +928,12 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                         const isSelected = tier.fillings.includes(fil.id);
                         const isExtraHalfOnly =
                           allowsExtraHalf && !isSelected && tier.extraHalfFilling === fil.id;
-                        const matchedPairings =
-                          fil.bestPairingFlavors?.filter((f) => tier.flavors.includes(f)) || [];
-                        const isPairing = isAvail && matchedPairings.length > 0;
+                        const isHalfMode =
+                          allowsExtraHalf && tier.fillings.length >= maxFillings && !isSelected;
+                        const isPairing =
+                          isAvail && flavorMatchesBestPairing(tier.flavors, fil.bestPairingFlavors);
                         const halfAmt = getHalfFillingPrice(fil.price);
+                        const filImg = catalogMedia[getFillingMediaKey(fil.id)];
 
                         return (
                           <button
@@ -1022,7 +941,7 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                             type="button"
                             disabled={!isAvail}
                             onClick={() => isAvail && handleToggleTierFilling(idx, fil.id)}
-                            className={`min-h-[56px] px-3 py-2.5 rounded-3xl border transition flex flex-col items-center justify-center text-center gap-0.5 ${
+                            className={`min-h-[60px] px-3 py-2.5 rounded-3xl border transition flex items-center gap-2.5 text-left ${
                               !isAvail
                                 ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
                                 : isSelected || isExtraHalfOnly
@@ -1032,113 +951,67 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
                                 : 'bg-white text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
                             }`}
                           >
-                            <span className="text-xs leading-snug line-clamp-2 flex items-center justify-center gap-1">
-                              {(isSelected || isExtraHalfOnly) && (
-                                <Check className="w-3 h-3 shrink-0" />
-                              )}
-                              <span>{fil.name}</span>
-                            </span>
-                            <span
-                              className={`text-[10px] font-mono tabular-nums ${
-                                !isAvail
-                                  ? 'text-red-600 font-semibold'
-                                  : isSelected || isExtraHalfOnly
-                                  ? 'text-white/90'
-                                  : 'text-[#4A0E17] font-bold'
-                              }`}
-                            >
-                              {!isAvail
-                                ? 'Out of stock'
-                                : isExtraHalfOnly
-                                ? `Half Filling · +₦${halfAmt.toLocaleString()}`
-                                : `+₦${fil.price.toLocaleString()}`}
-                            </span>
-                            {isPairing && (
+                            {filImg && (
+                              <CatalogPhotoThumb
+                                src={filImg}
+                                alt={fil.name}
+                                sizeClassName="w-9 h-9"
+                                insideInteractiveControl
+                                onEnlarge={() =>
+                                  setEnlargedPhoto({
+                                    url: filImg,
+                                    title: fil.name,
+                                    subtitle: fil.description
+                                  })
+                                }
+                              />
+                            )}
+                            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                              <span className="text-xs leading-snug line-clamp-2 flex items-center gap-1">
+                                {(isSelected || isExtraHalfOnly) && (
+                                  <Check className="w-3 h-3 shrink-0" />
+                                )}
+                                <span>{fil.name}</span>
+                              </span>
                               <span
-                                className={`inline-flex items-center gap-0.5 text-[9px] leading-none mt-0.5 ${
-                                  isSelected || isExtraHalfOnly
-                                    ? 'text-[#F6EFEA]/90'
-                                    : 'text-[#7A2930]'
+                                className={`text-[10px] font-mono tabular-nums ${
+                                  !isAvail
+                                    ? 'text-red-600 font-semibold'
+                                    : isSelected || isExtraHalfOnly
+                                    ? 'text-white/90'
+                                    : 'text-[#4A0E17] font-bold'
                                 }`}
                               >
-                                <Star className="w-2.5 h-2.5 fill-current shrink-0" />
-                                <span>Best Pairing</span>
+                                {!isAvail ? (
+                                  'Out of stock'
+                                ) : isExtraHalfOnly || isHalfMode ? (
+                                  <>
+                                    <span className="line-through opacity-65 mr-1">
+                                      ₦{fil.price.toLocaleString()}
+                                    </span>
+                                    <span>Half · +₦{halfAmt.toLocaleString()}</span>
+                                  </>
+                                ) : (
+                                  `+₦${fil.price.toLocaleString()}`
+                                )}
                               </span>
-                            )}
+                              {isPairing && (
+                                <span
+                                  className={`inline-flex items-center gap-0.5 text-[9px] leading-none mt-0.5 ${
+                                    isSelected || isExtraHalfOnly
+                                      ? 'text-[#F6EFEA]/90'
+                                      : 'text-[#7A2930]'
+                                  }`}
+                                >
+                                  <Star className="w-2.5 h-2.5 fill-current shrink-0" />
+                                  <span>Best Pairing</span>
+                                </span>
+                              )}
+                            </div>
                           </button>
                         );
                       })}
                     </div>
-
-                    {/* Optional Extra Half Filling at Half Price (4, 5 & 6 Layer Tiers Only) */}
-                    {allowsExtraHalf && (
-                      <div className="mt-3 rounded-2xl border border-[#C8A49F] bg-white p-3.5 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h6 className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#4A0E17]">
-                              Optional Extra Half Filling (Half Price)
-                            </h6>
-                            <p className="text-[11px] text-[#735659]">
-                              {tier.layers === 4
-                                ? 'For 4-layer tiers, you may add 1 extra half filling of your choice at half price.'
-                                : `For ${tier.layers}-layer tiers, you may add 1 extra half filling of your choice at half price.`}
-                            </p>
-                          </div>
-                          {tier.extraHalfFilling && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateTierAt(idx, (t) => ({ ...t, extraHalfFilling: undefined }))
-                              }
-                              className="text-[11px] font-bold text-[#4A0E17] underline shrink-0"
-                            >
-                              Clear Half Filling
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          {cakeFillings.map((fil) => {
-                            const isAvail = fil.available !== false;
-                            const isPicked = tier.extraHalfFilling === fil.id;
-                            const halfAmt = getHalfFillingPrice(fil.price);
-                            return (
-                              <button
-                                key={`tier_${tier.tierNumber}_half_${fil.id}`}
-                                type="button"
-                                disabled={!isAvail}
-                                onClick={() =>
-                                  isAvail && handleToggleTierExtraHalfFilling(idx, fil.id)
-                                }
-                                className={`min-h-[46px] px-3 py-2 rounded-full border transition flex items-center justify-between gap-2 text-left ${
-                                  !isAvail
-                                    ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
-                                    : isPicked
-                                    ? 'bg-[#4A0E17] text-white border-[#4A0E17] font-semibold shadow-xs'
-                                    : 'bg-[#FBF7F2] text-[#2D161A] border-[#D8C4AC] font-medium hover:bg-[#F6EFEA]'
-                                }`}
-                              >
-                                <span className="truncate text-[11px] flex items-center gap-1">
-                                  {isPicked && <Check className="w-3 h-3 shrink-0" />}
-                                  <span className="truncate">{fil.name}</span>
-                                </span>
-                                <span
-                                  className={`font-mono text-[10px] shrink-0 tabular-nums ${
-                                    !isAvail
-                                      ? 'text-red-600'
-                                      : isPicked
-                                      ? 'text-white/90'
-                                      : 'text-[#4A0E17] font-bold'
-                                  }`}
-                                >
-                                  {!isAvail ? 'Out' : `+₦${halfAmt.toLocaleString()}`}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               );
@@ -1337,6 +1210,11 @@ export const TieredCakeBuilder: React.FC<TieredCakeBuilderProps> = ({
           </div>
         )}
       </div>
+
+      <CatalogPhotoLightbox
+        photo={enlargedPhoto}
+        onClose={() => setEnlargedPhoto(null)}
+      />
     </div>
   );
 };
